@@ -106,6 +106,29 @@ const CHECKS: Check[] = [
 		rule: ".claude/rules/web-data-fetching.md (SA2-162)",
 	},
 	{
+		excludePath: /__tests__|\.test\.|shared\/lib\/session\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "session read outside shared/lib/session.ts — use resolveSession or sessionQueryOptions",
+		pattern: /authClient\s*\.\s*(?:getSession|useSession)\b/u,
+		rule: "docs/design/web-platform.md (Session resolution, SA2-477)",
+	},
+	{
+		globs: ["apps/web/src/routes/**/*.{ts,tsx}"],
+		name: "navigator.onLine in a route — decide from the session outcome, not the network flag",
+		pattern: /navigator\s*\.\s*onLine\b/u,
+		rule: "docs/design/web-platform.md (Session resolution, SA2-495)",
+	},
+	{
+		excludePath: /__tests__|\.test\.|login-continuation\.ts$/u,
+		globs: [
+			"apps/web/src/routes/login.tsx",
+			"apps/web/src/features/auth/**/*.{ts,tsx}",
+		],
+		name: "login query read outside login-continuation.ts — read the raw browser query there",
+		pattern: /\buseSearch\s*\(|\blocation\s*\.\s*search\b/u,
+		rule: "docs/design/mcp-and-oauth.md (Web login continuation, SA2-517)",
+	},
+	{
 		excludePath: /__tests__|\.test\./u,
 		globs: ["packages/api/src/**/*.ts"],
 		name: "play-event append pre-read — allocate order inside the INSERT",
@@ -206,6 +229,7 @@ for (const check of CHECKS) {
 
 const FEATURE_ROOT = "apps/web/src/features";
 const FEATURE_DEPENDENCIES: Record<string, string[]> = {
+	assets: [],
 	auth: [],
 	home: [],
 	more: [],
@@ -301,9 +325,6 @@ const MOCK_BOUNDARY_PATTERN =
 	/vi\.(?:mock|doMock)\(\s*["'`](?:[^"'`]*\/ui\/|vaul["'`]|@tanstack\/(?:react-)?query[\w-]*["'`])|as\s+unknown\s+as\s+QueryClient\b/gu;
 const MOCK_BOUNDARY_ALLOWLIST = new Set([
 	"apps/web/src/__tests__/authenticated-shell.test.tsx",
-	"apps/web/src/__tests__/home-route.test.tsx",
-	"apps/web/src/features/update-notes/components/update-notes-sheet/update-notes-sheet.test.tsx",
-	"apps/web/src/shared/components/authenticated-shell/online-status-bar/__tests__/use-online-status-bar.test.ts",
 	"apps/web/src/utils/__tests__/optimistic-update.test.ts",
 ]);
 
@@ -385,6 +406,43 @@ if (unguardedEntries.length > 0) {
 		"  rule: docs/design/mcp-and-oauth.md (Web login continuation)"
 	);
 	for (const hit of unguardedEntries) {
+		console.error(`  ${hit}`);
+	}
+}
+
+const AUTH_CLIENT_CALL = /authClient\s*\.\s*[\w$.]+\s*\(/gu;
+const AUTH_REQUEST_WRAPPER = /runAuthRequest\s*\(\s*$/u;
+const unwrappedAuthCalls: string[] = [];
+
+for await (const scannedPath of new Glob("apps/web/src/**/*.{ts,tsx}").scan(
+	"."
+)) {
+	const path = normalizeRulePath(scannedPath);
+	if (
+		IGNORED_DIRS.test(path) ||
+		path === "apps/web/src/lib/auth-client.ts" ||
+		/__tests__|\.test\./u.test(path)
+	) {
+		continue;
+	}
+	const text = await readFile(path, "utf8");
+	for (const match of text.matchAll(AUTH_CLIENT_CALL)) {
+		if (!AUTH_REQUEST_WRAPPER.test(text.slice(0, match.index))) {
+			const line = text.slice(0, match.index).split("\n").length;
+			unwrappedAuthCalls.push(`${path}:${line}: ${match[0]}`);
+		}
+	}
+}
+
+if (unwrappedAuthCalls.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: authClient call not wrapped in runAuthRequest — error results and rejections go unhandled"
+	);
+	console.error(
+		"  rule: docs/design/web-platform.md (Auth client requests, SA2-505, SA2-536)"
+	);
+	for (const hit of unwrappedAuthCalls) {
 		console.error(`  ${hit}`);
 	}
 }
@@ -504,6 +562,44 @@ if (unscrubbedSeeds.length > 0) {
 	);
 	console.error("  rule: .claude/rules/db-migrations.md (SA2-458)");
 	for (const hit of unscrubbedSeeds) {
+		console.error(`  ${hit}`);
+	}
+}
+
+const PAID_API_CALL =
+	/new OpenAI\(|ctx\.openaiApiKey|ctx\.googleMapsApiKey|places\.googleapis\.com/u;
+const UNMETERED_PROCEDURE = /\b(?:protectedProcedure|publicProcedure)\b/u;
+const unmeteredPaidCalls: string[] = [];
+for await (const scannedPath of new Glob("packages/api/src/**/*.ts").scan(
+	"."
+)) {
+	const path = normalizeRulePath(scannedPath);
+	if (
+		IGNORED_DIRS.test(path) ||
+		/__tests__|__integration__|\.test\./u.test(path)
+	) {
+		continue;
+	}
+	const text = await readFile(path, "utf8");
+	if (!(PAID_API_CALL.test(text) && UNMETERED_PROCEDURE.test(text))) {
+		continue;
+	}
+	for (const [i, line] of text.split("\n").entries()) {
+		if (UNMETERED_PROCEDURE.test(line)) {
+			unmeteredPaidCalls.push(`${path}:${i + 1}: ${line.trim()}`);
+		}
+	}
+}
+
+if (unmeteredPaidCalls.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: router calls a billed external API without paidProcedure"
+	);
+	console.error(
+		"  rule: docs/design/ai-extraction.md (Paid API rate limit, SA2-465)"
+	);
+	for (const hit of unmeteredPaidCalls) {
 		console.error(`  ${hit}`);
 	}
 }

@@ -44,6 +44,7 @@ import {
 	ItemTitle,
 } from "@/shared/components/ui/item";
 import { Spinner } from "@/shared/components/ui/spinner";
+import { SIGN_IN_AGAIN_LABEL } from "@/shared/lib/auth-request";
 import { formatLocalYmdSlash } from "@/utils/format-number";
 import { useAddPasskeyForm } from "./use-add-passkey-form";
 import { usePasskeys } from "./use-passkeys";
@@ -55,12 +56,18 @@ function AddPasskeyForm({
 	errorMessage,
 	form,
 	formId,
+	isSignInAgainPending,
+	needsSignIn,
+	onSignInAgain,
 	onSubmit,
 	onFieldChange,
 }: {
 	errorMessage: string | null;
 	form: ReturnType<typeof useAddPasskeyForm>["form"];
 	formId: string;
+	isSignInAgainPending: boolean;
+	needsSignIn: boolean;
+	onSignInAgain: () => void;
 	onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 	onFieldChange: (field: {
 		handleChange: (value: string) => void;
@@ -77,6 +84,19 @@ function AddPasskeyForm({
 				<Alert variant="destructive">
 					<AlertTitle>Couldn't add the passkey</AlertTitle>
 					<AlertDescription>{errorMessage}</AlertDescription>
+					{needsSignIn ? (
+						<Button
+							aria-busy={isSignInAgainPending}
+							className="mt-2.5"
+							disabled={isSignInAgainPending}
+							onClick={onSignInAgain}
+							size="sm"
+							type="button"
+							variant="outline"
+						>
+							{SIGN_IN_AGAIN_LABEL}
+						</Button>
+					) : null}
 				</Alert>
 			) : null}
 			<p className="text-muted-foreground m-0 leading-normal">
@@ -144,8 +164,11 @@ export function Passkeys() {
 	const {
 		errorMessage: addErrorMessage,
 		form: addForm,
+		isSignInAgainPending: isAddSignInAgainPending,
 		isSubmitting: isAddSubmitting,
+		needsSignIn: addNeedsSignIn,
 		onSheetOpenChange: onAddSheetOpenChange,
+		onSignInAgain: onAddSignInAgain,
 		onSubmit: onAddSubmit,
 		onFieldChange: onAddFieldChange,
 	} = useAddPasskeyForm({
@@ -288,7 +311,10 @@ export function Passkeys() {
 					errorMessage={addErrorMessage}
 					form={addForm}
 					formId={ADD_PASSKEY_FORM_ID}
+					isSignInAgainPending={isAddSignInAgainPending}
+					needsSignIn={addNeedsSignIn}
 					onFieldChange={onAddFieldChange}
+					onSignInAgain={onAddSignInAgain}
 					onSubmit={onAddSubmit}
 				/>
 			</FormSheet>

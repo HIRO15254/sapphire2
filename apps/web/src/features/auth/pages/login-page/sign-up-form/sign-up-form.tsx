@@ -2,7 +2,6 @@ import type { Ref } from "react";
 import { AuthFormLayout } from "@/features/auth/pages/login-page/auth-form-layout";
 import { DiscordIcon } from "@/shared/components/icons/discord";
 import { GoogleIcon } from "@/shared/components/icons/google";
-import Loader from "@/shared/components/loader";
 import {
 	Alert,
 	AlertDescription,
@@ -26,7 +25,6 @@ export default function SignUpForm({
 		errorMessage,
 		form,
 		isBusy,
-		isPending,
 		isSubmitting,
 		onFieldChange,
 		onSubmit,
@@ -34,10 +32,6 @@ export default function SignUpForm({
 		onSignUpWithGoogle,
 		pendingProvider,
 	} = useSignUp();
-
-	if (isPending) {
-		return <Loader />;
-	}
 
 	return (
 		<AuthFormLayout

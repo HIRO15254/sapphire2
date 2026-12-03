@@ -26,6 +26,10 @@ vi.mock("@/lib/auth-client", () => ({
 	},
 }));
 
+vi.mock("@/shared/hooks/use-sign-out", () => ({
+	useSignOut: () => ({ isSignOutPending: false, onSignOut: vi.fn() }),
+}));
+
 const MACBOOK_ROW = /MacBook/u;
 const PIXEL_ROW = /Pixel 9/u;
 const UNSUPPORTED_NOTE = /This browser doesn't support passkeys/u;

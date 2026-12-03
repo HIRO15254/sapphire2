@@ -9,6 +9,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 
 interface UseSetPasswordFormOptions {
 	onOpenChange: (open: boolean) => void;
@@ -21,8 +25,6 @@ type SetPasswordOutcome =
 	| { kind: "failure"; message: string };
 
 const FAILURE_TITLE = "Couldn't set the password";
-export const SET_PASSWORD_NETWORK_MESSAGE =
-	"Couldn't reach the server. Check your connection and try again.";
 
 const setPasswordFormSchema = z
 	.object({
@@ -37,19 +39,19 @@ const setPasswordFormSchema = z
 async function requestSetPassword(
 	input: SetPasswordInput
 ): Promise<SetPasswordOutcome> {
-	let error: unknown;
-	try {
-		({ error } = await authClient.$fetch("/set-password", {
+	const outcome = await runAuthRequest(
+		authClient.$fetch("/set-password", {
 			body: input,
 			method: "POST",
-		}));
-	} catch {
-		return { kind: "failure", message: SET_PASSWORD_NETWORK_MESSAGE };
+		})
+	);
+	if (outcome.kind === "unreachable") {
+		return { kind: "failure", message: AUTH_UNREACHABLE_MESSAGE };
 	}
-	if (!error) {
+	if (outcome.kind === "ok") {
 		return { kind: "success" };
 	}
-	const parsed = setPasswordErrorSchema.safeParse(error);
+	const parsed = setPasswordErrorSchema.safeParse(outcome.error);
 	if (!parsed.success) {
 		return { kind: "failure", message: SET_PASSWORD_MESSAGES.internal };
 	}

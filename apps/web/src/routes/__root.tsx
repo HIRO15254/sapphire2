@@ -6,12 +6,12 @@ import {
 	redirect,
 	useLocation,
 } from "@tanstack/react-router";
-import { authClient } from "@/lib/auth-client";
 import { AuthenticatedShell } from "@/shared/components/authenticated-shell";
 import { RouterErrorFallback } from "@/shared/components/router-fallback";
 import { ThemeProvider } from "@/shared/components/theme-provider";
 import { Toaster } from "@/shared/components/ui/sonner";
 import { usePwaUpdate } from "@/shared/hooks/use-pwa-update";
+import { resolveSession } from "@/shared/lib/session";
 import type { trpc } from "@/utils/trpc";
 
 import "../index.css";
@@ -22,24 +22,14 @@ export interface RouterAppContext {
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
-	beforeLoad: async ({ location }) => {
-		if (location.pathname === "/login") {
-			return { session: null, sessionUnavailable: false };
+	beforeLoad: async ({ context, location, preload }) => {
+		if (preload || location.pathname === "/login") {
+			return;
 		}
-		let session: Awaited<ReturnType<typeof authClient.getSession>>;
-		try {
-			session = await authClient.getSession();
-		} catch (error) {
-			if (typeof navigator === "undefined" || navigator.onLine !== false) {
-				throw error;
-			}
-			console.warn("Session check failed; continuing in offline mode", error);
-			return { session: null, sessionUnavailable: true };
-		}
-		if (!session.data) {
+		const state = await resolveSession(context.queryClient);
+		if (state.status === "signed-out") {
 			throw redirect({ to: "/login" });
 		}
-		return { session, sessionUnavailable: false };
 	},
 	component: RootComponent,
 	errorComponent: RouterErrorFallback,

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	isAutomaticPasskeyOptedOut: vi.fn(),
 	supportsAutomaticPasskeyRegistration: vi.fn(),
 	toastSuccess: vi.fn(),
+	updatePasskey: vi.fn(),
 }));
 
 vi.mock("@/shared/lib/passkey-opt-out", () => ({
@@ -20,7 +21,12 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/lib/auth-client", () => ({
-	authClient: { passkey: { addPasskey: mocks.addPasskey } },
+	authClient: {
+		passkey: {
+			addPasskey: mocks.addPasskey,
+			updatePasskey: mocks.updatePasskey,
+		},
+	},
 }));
 
 vi.mock("@/shared/lib/device-name", () => ({
@@ -35,6 +41,11 @@ vi.mock("@/shared/lib/webauthn", () => ({
 describe("autoRegisterPasskey", () => {
 	beforeEach(() => {
 		mocks.addPasskey.mockReset();
+		mocks.updatePasskey.mockReset();
+		mocks.updatePasskey.mockResolvedValue({
+			data: { status: true },
+			error: null,
+		});
 		mocks.supportsAutomaticPasskeyRegistration.mockReset();
 		mocks.supportsAutomaticPasskeyRegistration.mockResolvedValue(true);
 		mocks.isAutomaticPasskeyOptedOut.mockReset();
@@ -55,15 +66,26 @@ describe("autoRegisterPasskey", () => {
 		expect(mocks.addPasskey).not.toHaveBeenCalled();
 	});
 
-	it("registers under conditional mediation and reports success", async () => {
+	it("registers under the account's own WebAuthn name, then labels the stored passkey with the device", async () => {
 		mocks.addPasskey.mockResolvedValue({ data: { id: "pk1" }, error: null });
 
 		expect(await autoRegisterPasskey()).toBe(true);
 		expect(mocks.addPasskey).toHaveBeenCalledTimes(1);
 		expect(mocks.addPasskey).toHaveBeenNthCalledWith(1, {
-			name: "Chrome on macOS",
 			useAutoRegister: true,
 		});
+		expect(mocks.updatePasskey).toHaveBeenCalledTimes(1);
+		expect(mocks.updatePasskey).toHaveBeenNthCalledWith(1, {
+			id: "pk1",
+			name: "Chrome on macOS",
+		});
+	});
+
+	it("still reports the stored passkey when labelling it fails", async () => {
+		mocks.addPasskey.mockResolvedValue({ data: { id: "pk1" }, error: null });
+		mocks.updatePasskey.mockRejectedValue(new TypeError("Failed to fetch"));
+
+		await expect(autoRegisterPasskey()).resolves.toBe(true);
 	});
 
 	it("reports failure when the browser declines the credential", async () => {
@@ -101,6 +123,11 @@ describe("autoRegisterPasskey", () => {
 describe("offerAutomaticPasskey", () => {
 	beforeEach(() => {
 		mocks.addPasskey.mockReset();
+		mocks.updatePasskey.mockReset();
+		mocks.updatePasskey.mockResolvedValue({
+			data: { status: true },
+			error: null,
+		});
 		mocks.supportsAutomaticPasskeyRegistration.mockReset();
 		mocks.supportsAutomaticPasskeyRegistration.mockResolvedValue(true);
 		mocks.isAutomaticPasskeyOptedOut.mockReset();
