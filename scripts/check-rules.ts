@@ -257,6 +257,7 @@ const FEATURE_DEPENDENCIES: Record<string, string[]> = {
 	live: [],
 	more: [],
 	settings: ["assets", "update-notes"],
+	tags: [],
 	"update-notes": [],
 };
 const featureHits: string[] = [];

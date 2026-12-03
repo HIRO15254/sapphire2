@@ -78,6 +78,7 @@ The shared `useUndoableMutation` hook preserves the caller's optimistic callback
 
 - **One live Undo offer per hook instance.** Starting the next write withdraws the previous offer and closes its toast. The documented inverses are only correct against the latest write (a second favorite toggle, previous values, `hand.undoLast`), so undoing an older write silently reverted the newer one (SA2-663).
 - **The inverse is a tracked mutation.** It runs through a second `useMutation`, so the global concurrent-change handler sees it and the hook's `isPending` stays true until it settles; a form cannot send a new save while Undo is running. The hook does not know which queries the inverse changes: the caller's inverse refreshes them itself (for example by awaiting `invalidateTargets` on the same targets as the forward write's `onSettled`).
+- **Toasts stay clickable over sheets.** An open Radix modal (every Drawer and Dialog) sets `pointer-events: none` on `body`, and the toaster inherits it, so a tap on Undo while a sheet is open went through to the sheet underneath. The toast card sets `pointer-events: auto` (`TOAST_CARD_CLASS`); the tag picker shows "Tag added" with Undo while it stays open (SA2-720).
 
 Forms should await mutations before closing or resetting so a rejected write retains input for retry. Query failures should render inline rather than by a global cache toast: `FORBIDDEN` and `NOT_FOUND` map to the not-found state, and other failures to the retryable state. A loading query must not show an empty or not-found state.
 
@@ -90,6 +91,7 @@ The bottom-sheet design contract and the `form={formId}` external-submit mechani
 - **Form-id collision**: submission resolves by document-wide id, so two forms that can coexist (or are both submitted via an external `form=` button) must never share an id — a copy-pasted constant silently submits the wrong form. Mint a distinct id per new `FormSheet` body.
 - **`FormSheet` × Radix Tabs**: Radix unmounts inactive tab panels, so a `<form id={formId}>` inside one needs `forceMount` (re-hidden via `data-[state=inactive]:hidden`) or the external Save button resolves nothing and saving **silently fails**. The tabs are controlled so an invalid submit can pull the user back to the tab showing the validation errors.
 - **Pending state is required**: TanStack Form does not block re-entry — `handleSubmit` only refuses a submission while `canSubmit` is false after the first attempt — so a second tap on Save runs validation and `onSubmit` again. `FormSheet` therefore takes `isLoading` as a required prop (`false` for a form without async work), and the form's `onSubmit` awaits the request so `isSubmitting` covers it. `isSaveDisabled` is only for guards other than pending (SA2-523, SA2-524).
+- **A ✓ that submits nothing**: a sheet whose confirm only applies a choice (the tag picker's Done, Manage tags, Reorder tags) passes `onConfirm` instead of `formId`; the button is then `type="button"`.
 
 ## Shared UI primitives: traps and contracts
 
@@ -100,6 +102,15 @@ The bottom-sheet design contract and the `form={formId}` external-submit mechani
 ### `Drawer` — vaul's keyboard handling is off
 
 [`drawer.tsx`](../../apps/web/src/shared/components/ui/drawer/drawer.tsx) defaults vaul's `repositionInputs` to `false`. With it on, vaul watches `visualViewport` resizes while an input is focused and writes an inline `height` and `bottom` onto the sheet, then restores them when it decides the keyboard has closed. On Android with Gboard that detection missed the close, and the sheet stayed shrunk after the keyboard went away; that is the device the change was made on. Android needs no help from vaul: the viewport meta in `index.html` sets `interactive-widget=resizes-content`, so the keyboard shrinks the layout viewport itself and the `position: fixed` sheet follows it. iOS Safari does not implement `interactive-widget`, so on an iPhone only Safari's own scrolling of the focused input keeps it visible; no iPhone check is recorded, and a field hidden behind the keyboard there should be fixed for iOS rather than by turning `repositionInputs` back on for every platform. [`drawer.test.tsx`](../../apps/web/src/shared/components/ui/drawer/drawer.test.tsx) renders the real vaul sheet, focuses an input and fires a keyboard-sized `visualViewport` resize, and expects no inline size on the sheet.
+
+## Tag parts (`features/tags`)
+
+[`TagsField`](../../apps/web/src/features/tags/components/tags-field/tags-field.tsx) is the one tag control for entry, tournament, hand and player tags (`kind`), with the picker, Manage tags, the tag form and reordering behind it. The feature depends on nothing; a screen that uses it declares `→ tags` in `FEATURE_DEPENDENCIES`.
+
+- **The picker edits a draft.** Checks change the picker's own selection; Done writes it to the field in list order, and Cancel or closing drops it. Creating a tag (`Create “…”` or New tag) selects it in the draft.
+- **A removed tag leaves the selection.** Deleting a tag in Manage tags, or undoing its creation, drops its id from the draft and from the field's value at once, because saving an owner with a deleted tag id is rejected as FORBIDDEN.
+- **Names compare without case.** Search, the hidden `Create “…”` row on an exact match, and the duplicate check before sending all trim and ignore case, like the server's unique index; the server's CONFLICT shows the same "A tag with this name already exists".
+- **Writes refresh the owners.** Create refreshes the tag list; update, delete and reorder also refresh the owner queries (`entry`, `tournament`, `hand`, `player`), which embed tag names and order.
 
 ## List and mutation wiring
 

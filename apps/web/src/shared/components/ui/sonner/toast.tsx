@@ -7,7 +7,7 @@ import {
 import type { ReactNode } from "react";
 
 export const TOAST_CARD_CLASS =
-	"flex w-[min(360px,calc(100vw-32px))] items-center gap-2.5 rounded-lg border border-border bg-popover py-3 pr-3 pl-3.5 text-foreground shadow-[var(--shadow-lg)]";
+	"pointer-events-auto flex w-[min(360px,calc(100vw-32px))] items-center gap-2.5 rounded-lg border border-border bg-popover py-3 pr-3 pl-3.5 text-foreground shadow-[var(--shadow-lg)]";
 
 export type ToastVariant = "neutral" | "success" | "warning" | "destructive";
 
