@@ -1,6 +1,7 @@
 import { idSchema } from "@sapphire2/db/schemas/id";
 import z from "zod";
 import { protectedProcedure, router } from "../index";
+import { pageCursorFields } from "../lib/cursor";
 import {
 	addHand,
 	DEFAULT_HAND_PAGE_SIZE,
@@ -19,7 +20,7 @@ import {
 export const handIdInputSchema = z.object({ id: idSchema });
 
 export const handListInputSchema = z.object({
-	cursor: z.string().optional(),
+	...pageCursorFields,
 	limit: z
 		.number()
 		.int()

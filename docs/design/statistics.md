@@ -46,11 +46,13 @@ A hand is one `hand` row whatever its detail (`count`, `summary` or `full`); `ha
 - `handsPerHour = Σ hands ÷ Σ hours` over the days (`play_session`) of the counted entries that have at least one hand and both endpoints, so the hands and the hours always come from the same days: an untimed day's hands and a handless day's hours are both left out. Breaks are deducted per day as above, and time between held or bagged days is never counted.
 - Both are `null` when nothing qualifies or the denominator is 0.
 
+Hands are recorded only while a live day is active (`hand.add`), so a manual entry and a live day closed before its hands were counted have no hand rows and stay out of `bb100` and `handsPerHour`; nothing estimates their hands.
+
 ## Opponents
 
 `player.hands` and `player.handStats` read the hands an opponent sat in (a `hand_seat` row with the player's id and `is_hero = 0`). The target must be an owned player (`FORBIDDEN` otherwise) and not the user's own self player (`BAD_REQUEST`). `dateFrom` / `dateTo` compare the hand's parent `play_session.local_date`.
 
-- `player.hands` pages `(playedAt, id)` descending, a hand without `playedAt` sorting after every timed one. The cursor carries the boundary values and the user, player and date filters, so it keeps working after its boundary hand is deleted and is rejected (`FORBIDDEN`) with any other scope. Each item is the hand with its boards, tags, seats and actions, loaded in chunked batches for the whole page.
+- `player.hands` pages `(playedAt, localDate, seq, id)` descending: a hand without `playedAt` sorts after every timed one, and hands of equal time follow their Day's `local_date` and then the hand sequence. The cursor carries the boundary values and the user, player and date filters, so it keeps working after its boundary hand is deleted and is rejected (`FORBIDDEN`) with any other scope. Each item is the hand with its boards, tags, seats and actions, loaded in chunked batches for the whole page.
 - `player.handStats` returns `handCount` (every detail) and `fullHandCount`. VPIP and PFR read only full hands, since a count or summary hand has no actions to observe: both opportunities equal `fullHandCount`; `vpipCount` counts full hands where the player has a street-0 `call`, `bet` or `raise`, `pfrCount` those with a street-0 `bet` or `raise`, each hand at most once. Blind posts, straddles, bring-ins and the big blind's check are not voluntary. `vpip` / `pfr` are percentages, `null` without a full hand.
 
 ## EV

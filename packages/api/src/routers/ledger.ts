@@ -9,8 +9,8 @@ import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { protectedProcedure, router } from "../index";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
-import { decodeCursor, encodeCursor } from "../lib/cursor";
-import { instantSchema } from "../lib/instant";
+import { decodeCursor, encodeCursor, pageCursorFields } from "../lib/cursor";
+import { pastInstantSchema } from "../lib/instant";
 import { validateEntityOwnership } from "../lib/ownership";
 import { runGuardedBatch } from "../lib/write-guard";
 import {
@@ -46,7 +46,7 @@ export const ledgerIdInputSchema = z.object({ id: z.string().min(1) });
 
 export const ledgerListByAssetInputSchema = z.object({
 	assetId: z.string().min(1),
-	cursor: z.string().optional(),
+	...pageCursorFields,
 	limit: z
 		.number()
 		.int()
@@ -59,7 +59,7 @@ export const ledgerCreateAdjustmentInputSchema = z.object({
 	assetId: z.string().min(1),
 	categoryId: z.string().min(1).optional(),
 	memo: ledgerMemo.optional(),
-	occurredAt: instantSchema,
+	occurredAt: pastInstantSchema,
 	quantity: signedLedgerQuantitySchema,
 });
 
@@ -73,7 +73,7 @@ export const ledgerCreateExchangeInputSchema = z
 		categoryId: z.string().min(1).optional(),
 		from: exchangeLeg,
 		memo: ledgerMemo.optional(),
-		occurredAt: instantSchema,
+		occurredAt: pastInstantSchema,
 		to: exchangeLeg,
 	})
 	.refine((value) => value.from.assetId !== value.to.assetId, {
@@ -85,7 +85,7 @@ export const ledgerUpdateInputSchema = z.object({
 	categoryId: z.string().min(1).nullable().optional(),
 	id: z.string().min(1),
 	memo: ledgerMemo.nullable().optional(),
-	occurredAt: instantSchema.optional(),
+	occurredAt: pastInstantSchema.optional(),
 	quantity: signedLedgerQuantitySchema.optional(),
 });
 

@@ -1,8 +1,13 @@
 import { TRPCError } from "@trpc/server";
-import type z from "zod";
+import z from "zod";
 
 const BASE64_PADDING = /[=]+$/u;
 const BASE64URL = /^[A-Za-z0-9_-]+$/u;
+
+export const pageCursorFields = {
+	cursor: z.string().optional(),
+	direction: z.enum(["forward", "backward"]).optional(),
+};
 
 export function encodeCursor(value: unknown): string {
 	let binary = "";

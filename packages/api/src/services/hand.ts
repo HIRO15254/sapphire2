@@ -35,7 +35,7 @@ import {
 } from "../lib/batch";
 import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { isForeignKeyConstraintError } from "../lib/db-errors";
-import { instantSchema } from "../lib/instant";
+import { pastInstantSchema } from "../lib/instant";
 import { validateTagsOwnership } from "../lib/ownership";
 import {
 	casUpdate,
@@ -91,7 +91,7 @@ const handContextFields = {
 export const handAddInputSchema = z.object({
 	playSessionId: idSchema,
 	...z.object(handContextFields).partial().shape,
-	playedAt: instantSchema.optional(),
+	playedAt: pastInstantSchema.optional(),
 });
 
 const handSummaryFields = {
@@ -113,7 +113,7 @@ const handSeatSchema = z.object({
 const tagReviewsSchema = z
 	.array(
 		z.object({
-			reviewedAt: instantSchema.nullable(),
+			reviewedAt: pastInstantSchema.nullable(),
 			tagId: z.string().min(1),
 		})
 	)

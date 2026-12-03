@@ -2,7 +2,7 @@ import {
 	END_STATES_REQUIRING_STACK,
 	SETTLING_END_STATES,
 } from "@sapphire2/db/constants/entry";
-import { paymentsSchema } from "@sapphire2/db/constants/play-event-payloads";
+import { paymentsInputSchema } from "@sapphire2/db/constants/play-event-payloads";
 import { dateOnlySchema } from "@sapphire2/db/schemas/date-only";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import z from "zod";
@@ -62,7 +62,7 @@ export const liveCreateInputSchema = z.discriminatedUnion("kind", [
 	z.object({
 		kind: z.literal("cash"),
 		...startSharedFields,
-		payments: paymentsSchema(["buy_in"]).max(MAX_ENTRY_PAYMENTS),
+		payments: paymentsInputSchema(["buy_in"]).max(MAX_ENTRY_PAYMENTS),
 		ringGameId: idSchema.optional(),
 		rule: cashRuleInputSchema.optional(),
 	}),
@@ -70,7 +70,7 @@ export const liveCreateInputSchema = z.discriminatedUnion("kind", [
 		kind: z.literal("tournament"),
 		...startSharedFields,
 		initialStack: z.number().int().min(0).optional(),
-		payments: paymentsSchema(["buy_in", "fee"]).max(MAX_ENTRY_PAYMENTS),
+		payments: paymentsInputSchema(["buy_in", "fee"]).max(MAX_ENTRY_PAYMENTS),
 		rule: tournamentRuleInputSchema.optional(),
 		startLevel: positiveCountSchema.optional(),
 		timerStartedAt: instantSchema.optional(),
@@ -83,7 +83,7 @@ export const liveCompleteInputSchema = z.object({
 	endState: z.enum(SETTLING_END_STATES),
 	id: idSchema,
 	occurredAt: instantSchema.optional(),
-	payments: paymentsSchema(["cash_out", "prize", "bounty"]).max(
+	payments: paymentsInputSchema(["cash_out", "prize", "bounty"]).max(
 		MAX_ENTRY_PAYMENTS
 	),
 	placement: positiveCountSchema.optional(),
@@ -101,7 +101,7 @@ export const liveStartNextPlayInputSchema = z.object({
 	id: idSchema,
 	label: z.string().max(50).optional(),
 	localDate: dateOnlySchema.optional(),
-	payments: paymentsSchema(["reentry", "fee"])
+	payments: paymentsInputSchema(["reentry", "fee"])
 		.max(MAX_ENTRY_PAYMENTS)
 		.optional(),
 	startedAt: instantSchema.optional(),
