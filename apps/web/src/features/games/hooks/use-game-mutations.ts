@@ -160,6 +160,114 @@ export function useDeleteVariant() {
 	};
 }
 
+export function useCreateMix() {
+	const { invalidate, undo } = useMasterFeedback();
+	return useUndoableMutation(
+		trpc.gameMix.create.mutationOptions({ onSettled: invalidate }),
+		{
+			describe: (variables) => variables.label,
+			inverse: (_variables, mix) =>
+				undo(() => trpcClient.gameMix.delete.mutate({ id: mix?.id ?? "" })),
+			message: "Mix added",
+		}
+	);
+}
+
+export interface MixSnapshot {
+	games: string[];
+	label: string;
+}
+
+export function useUpdateMix() {
+	const { invalidate, undo } = useMasterFeedback();
+	const previous = useRef(new Map<string, MixSnapshot>());
+	const mutation = useUndoableMutation(
+		trpc.gameMix.update.mutationOptions({ onSettled: invalidate }),
+		{
+			inverse: ({ id }) =>
+				undo(() =>
+					trpcClient.gameMix.update.mutate({
+						...previous.current.get(id),
+						id,
+					})
+				),
+			message: "Mix updated",
+		}
+	);
+	return {
+		isPending: mutation.isPending,
+		mutateAsync: (
+			variables: Parameters<typeof mutation.mutateAsync>[0],
+			snapshot: MixSnapshot
+		) => {
+			previous.current.set(variables.id, snapshot);
+			return mutation.mutateAsync(variables);
+		},
+	};
+}
+
+export function useArchiveMix() {
+	const { invalidate, label, remember, undo } = useMasterFeedback();
+	const mutation = useUndoableMutation(
+		trpc.gameMix.archive.mutationOptions({ onSettled: invalidate }),
+		{
+			describe: ({ id }) => label(id),
+			inverse: ({ id }) =>
+				undo(() => trpcClient.gameMix.restore.mutate({ id })),
+			message: "Mix archived",
+		}
+	);
+	return {
+		isPending: mutation.isPending,
+		mutateAsync: (target: MasterTarget) =>
+			mutation.mutateAsync(remember(target)),
+	};
+}
+
+export function useRestoreMix(reason: Reason) {
+	const { invalidate, label, remember, undo } = useMasterFeedback();
+	const mutation = useUndoableMutation(
+		trpc.gameMix.restore.mutationOptions({ onSettled: invalidate }),
+		{
+			describe: ({ id }) => label(id),
+			failure: (error, { id }) =>
+				rejection(
+					error,
+					"BAD_REQUEST",
+					`Couldn’t restore ${label(id)}`,
+					reason(id) ?? "One of its games is archived."
+				),
+			inverse: ({ id }) =>
+				undo(() => trpcClient.gameMix.archive.mutate({ id })),
+			message: "Mix restored",
+		}
+	);
+	return {
+		isPending: mutation.isPending,
+		mutateAsync: (target: MasterTarget) =>
+			mutation.mutateAsync(remember(target)),
+	};
+}
+
+export function useDeleteMix() {
+	const { invalidate, label, remember } = useMasterFeedback();
+	const mutation = useUndoableMutation(
+		trpc.gameMix.delete.mutationOptions({ onSettled: invalidate }),
+		{
+			describe: ({ id }) => label(id),
+			destructive: true,
+			failure: (error, { id }) =>
+				rejection(error, "CONFLICT", `Couldn’t delete ${label(id)}`, IN_USE),
+			message: "Mix deleted",
+		}
+	);
+	return {
+		isPending: mutation.isPending,
+		mutateAsync: (target: MasterTarget) =>
+			mutation.mutateAsync(remember(target)),
+	};
+}
+
 export function useCreateGroup() {
 	const { invalidate, undo } = useMasterFeedback();
 	return useUndoableMutation(

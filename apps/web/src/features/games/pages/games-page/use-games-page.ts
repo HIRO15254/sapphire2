@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { isActive } from "@/features/games/utils/game-masters";
+import { isActive, type MasterKind } from "@/features/games/utils/game-masters";
 import { useGamesLists } from "./use-games-lists";
 import { useMasterActions } from "./use-master-actions";
-import { type FormKind, useMasterForm } from "./use-master-form";
+import { useMasterForm } from "./use-master-form";
 
 export type GamesTab = "games" | "mixes" | "structures";
 
 const NEW_MASTER = {
 	games: { kind: "variant", label: "New game" },
-	mixes: null,
+	mixes: { kind: "mix", label: "New mix" },
 	structures: { kind: "group", label: "New structure" },
-} as const satisfies Record<GamesTab, { kind: FormKind; label: string } | null>;
+} as const satisfies Record<GamesTab, { kind: MasterKind; label: string }>;
 
 function isTab(value: string): value is GamesTab {
 	return value in NEW_MASTER;
@@ -28,12 +28,8 @@ export function useGamesPage() {
 		...actions,
 		...forms,
 		activeGroups: lists.data.groups?.filter(isActive) ?? [],
-		addLabel: newMaster?.label ?? null,
-		onAdd: () => {
-			if (newMaster) {
-				forms.onNew(newMaster.kind);
-			}
-		},
+		addLabel: newMaster.label,
+		onAdd: () => forms.onNew(newMaster.kind),
 		onTabChange: (value: string) => {
 			if (isTab(value)) {
 				setTab(value);
