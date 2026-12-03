@@ -11,7 +11,7 @@ import { guardStatement } from "../lib/write-guard";
 
 const blindAmountSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
-export const stakeInputSchema = z.object({
+export const stakeInputSchema = z.strictObject({
 	ante: blindAmountSchema.nullable().optional(),
 	anteType: anteTypeSchema.nullable().optional(),
 	blind1: blindAmountSchema.nullable().optional(),

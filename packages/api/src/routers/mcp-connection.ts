@@ -10,7 +10,7 @@ import z from "zod";
 import { protectedProcedure, router } from "../index";
 import { selectInChunks } from "../lib/batch";
 
-export const mcpConnectionRevokeInputSchema = z.object({
+export const mcpConnectionRevokeInputSchema = z.strictObject({
 	clientId: z.string().min(1).max(255),
 });
 

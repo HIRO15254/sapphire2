@@ -175,7 +175,7 @@ async function selectGroup(db: Db, userId: string, id: string) {
 
 export const gameGroupListInputSchema = gameMasterListInputSchema();
 
-export const gameGroupCreateInputSchema = z.object({
+export const gameGroupCreateInputSchema = z.strictObject({
 	blind1Label: blindLabelSchema,
 	blind1Required: z.boolean().optional(),
 	blind2Label: blindLabelSchema,
@@ -186,7 +186,7 @@ export const gameGroupCreateInputSchema = z.object({
 	label: labelSchema,
 });
 
-export const gameGroupUpdateInputSchema = z.object({
+export const gameGroupUpdateInputSchema = z.strictObject({
 	blind1Label: blindLabelSchema,
 	blind1Required: z.boolean().optional(),
 	blind2Label: blindLabelSchema,
@@ -198,7 +198,7 @@ export const gameGroupUpdateInputSchema = z.object({
 	label: labelSchema.optional(),
 });
 
-export const gameGroupIdInputSchema = z.object({ id: idSchema });
+export const gameGroupIdInputSchema = z.strictObject({ id: idSchema });
 
 export const gameGroupRouter = router({
 	archive: protectedProcedure

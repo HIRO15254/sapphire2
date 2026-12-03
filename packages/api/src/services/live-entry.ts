@@ -20,6 +20,7 @@ import { cashRule, tournamentRule } from "@sapphire2/db/schema/rule";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { selectInChunks } from "../lib/batch";
+import { EVENT_CLOCK_SKEW_SECONDS } from "../lib/instant";
 import { runGuardedBatch } from "../lib/write-guard";
 import type { CashRuleInput } from "./cash-rules";
 import {
@@ -55,7 +56,6 @@ import { collectUnreachableRules } from "./rule-collection";
 import type { TournamentRuleInput } from "./tournament-rule";
 
 export const DEFAULT_TIME_ZONE = "Asia/Tokyo";
-export const EVENT_CLOCK_SKEW_SECONDS = 60;
 
 const PROGRESS_EVENT_TYPES = ["update_stack", "purchase_chips", "day_end"];
 const PROGRESS_EXTRA_PARAMS = 1 + PROGRESS_EVENT_TYPES.length;

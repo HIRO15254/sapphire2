@@ -166,6 +166,26 @@ function validatePayments(kind: EntryKind, payments: ManualPaymentInput[]) {
 	}
 }
 
+const PLAY_DATE_WINDOW_SECONDS = 2 * 86_400;
+
+function assertNearLocalDate(
+	instant: number | undefined,
+	localDate: string
+): void {
+	if (instant === undefined) {
+		return;
+	}
+	const dayStart = Date.parse(`${localDate}T00:00:00.000Z`) / 1000;
+	if (
+		instant < dayStart - PLAY_DATE_WINDOW_SECONDS ||
+		instant >= dayStart + 86_400 + PLAY_DATE_WINDOW_SECONDS
+	) {
+		badRequest(
+			"A play session's startedAt and endedAt must be within two days of its localDate"
+		);
+	}
+}
+
 function validatePlayDay(
 	kind: EntryKind,
 	play: ManualPlayInput,
@@ -189,6 +209,8 @@ function validatePlayDay(
 	) {
 		badRequest(`A play session ending ${play.endState} needs endStack`);
 	}
+	assertNearLocalDate(play.startedAt, play.localDate);
+	assertNearLocalDate(play.endedAt, play.localDate);
 	if (play.startedAt !== undefined && play.endedAt !== undefined) {
 		if (play.endedAt < play.startedAt) {
 			badRequest("A play session cannot end before it starts");

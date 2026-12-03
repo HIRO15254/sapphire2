@@ -12,15 +12,15 @@ import {
 	LEDGER_PAYMENT_ROLES,
 	LEDGER_RECEIPT_ROLES,
 } from "@sapphire2/db/constants/ledger";
-import { paymentsSchema } from "@sapphire2/db/constants/play-event-payloads";
+import { paymentsInputSchema } from "@sapphire2/db/constants/play-event-payloads";
 import { dateOnlySchema } from "@sapphire2/db/schemas/date-only";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import { tagIdsSchema } from "@sapphire2/db/schemas/tag-ids";
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { protectedProcedure, router } from "../index";
-import { decodeCursor, encodeCursor } from "../lib/cursor";
-import { instantSchema } from "../lib/instant";
+import { decodeCursor, encodeCursor, pageCursorFields } from "../lib/cursor";
+import { pastInstantSchema } from "../lib/instant";
 import { validateEntityOwnership } from "../lib/ownership";
 import { cashRuleInputSchema } from "../services/cash-rules";
 import {
@@ -64,26 +64,26 @@ function manualPlaySchema<
 	Payments extends z.ZodType,
 	EndState extends z.ZodType,
 >(payments: Payments, endState: EndState) {
-	return z.object({
+	return z.strictObject({
 		breakMinutes: z.number().int().min(0).max(100_000).optional(),
-		endedAt: instantSchema.optional(),
+		endedAt: pastInstantSchema.optional(),
 		endStack: z.number().int().min(0).optional(),
 		endState,
 		id: idSchema.optional(),
 		label: z.string().max(50).optional(),
 		localDate: dateOnlySchema,
 		payments,
-		startedAt: instantSchema.optional(),
+		startedAt: pastInstantSchema.optional(),
 	});
 }
 
-const cashPayments = paymentsSchema(LEDGER_ENTRY_ROLES_BY_KIND.cash).max(
+const cashPayments = paymentsInputSchema(LEDGER_ENTRY_ROLES_BY_KIND.cash).max(
 	MAX_ENTRY_PAYMENTS
 );
-const tournamentPayments = paymentsSchema(
+const tournamentPayments = paymentsInputSchema(
 	LEDGER_ENTRY_ROLES_BY_KIND.tournament
 ).max(MAX_ENTRY_PAYMENTS);
-const anyEntryPayments = paymentsSchema([
+const anyEntryPayments = paymentsInputSchema([
 	...LEDGER_PAYMENT_ROLES,
 	...LEDGER_RECEIPT_ROLES,
 ]).max(MAX_ENTRY_PAYMENTS);
@@ -106,7 +106,7 @@ const createSharedFields = {
 	title: titleSchema.optional(),
 };
 
-export const entryCreateCashInputSchema = z.object({
+export const entryCreateCashInputSchema = z.strictObject({
 	kind: z.literal("cash"),
 	...createSharedFields,
 	evDiff: evDiffSchema.optional(),
@@ -120,7 +120,7 @@ export const entryCreateCashInputSchema = z.object({
 	rule: cashRuleInputSchema.optional(),
 });
 
-export const entryCreateTournamentInputSchema = z.object({
+export const entryCreateTournamentInputSchema = z.strictObject({
 	kind: z.literal("tournament"),
 	...createSharedFields,
 	beforeDeadline: z.boolean().default(false),
@@ -141,7 +141,7 @@ export const entryCreateInputSchema = z.discriminatedUnion("kind", [
 	entryCreateTournamentInputSchema,
 ]);
 
-export const entryUpdateInputSchema = z.object({
+export const entryUpdateInputSchema = z.strictObject({
 	assetId: idSchema.nullable().optional(),
 	beforeDeadline: z.boolean().optional(),
 	evDiff: evDiffSchema.nullable().optional(),
@@ -173,15 +173,15 @@ export const entryUpdateInputSchema = z.object({
 	totalEntries: positiveCountSchema.nullable().optional(),
 });
 
-export const entryIdInputSchema = z.object({ id: idSchema });
+export const entryIdInputSchema = z.strictObject({ id: idSchema });
 
 export const entryOverrideRuleInputSchema = z.discriminatedUnion("kind", [
-	z.object({
+	z.strictObject({
 		id: idSchema,
 		kind: z.literal("cash"),
 		rule: cashRuleInputSchema,
 	}),
-	z.object({
+	z.strictObject({
 		id: idSchema,
 		kind: z.literal("tournament"),
 		rule: tournamentRuleInputSchema,
@@ -189,19 +189,19 @@ export const entryOverrideRuleInputSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const entryRelinkInputSchema = z.union([
-	z.object({
+	z.strictObject({
 		id: idSchema,
 		keepRule: z.boolean(),
 		ringGameId: idSchema.nullable(),
 	}),
-	z.object({
+	z.strictObject({
 		id: idSchema,
 		keepRule: z.boolean(),
 		tournamentId: idSchema.nullable(),
 	}),
 ]);
 
-export const entryRestoreRuleInputSchema = z.object({
+export const entryRestoreRuleInputSchema = z.strictObject({
 	id: idSchema,
 	masterId: idSchema.nullable(),
 	masterRuleVersionId: idSchema.optional(),
@@ -209,9 +209,9 @@ export const entryRestoreRuleInputSchema = z.object({
 });
 
 export const entryListInputSchema = z
-	.object({
+	.strictObject({
 		assetId: idSchema.optional(),
-		cursor: z.string().optional(),
+		...pageCursorFields,
 		dateFrom: dateOnlySchema.optional(),
 		dateTo: dateOnlySchema.optional(),
 		kind: z.enum(ENTRY_KINDS).optional(),
@@ -267,7 +267,7 @@ export async function listEntryPage<Item>(
 		Pick<EntryListFilters, "source">,
 	hydrate: (rows: EntryRow[]) => Promise<Item[]>
 ): Promise<{ items: Item[]; nextCursor: string | null }> {
-	const { cursor: rawCursor, limit, ...filters } = input;
+	const { cursor: rawCursor, direction: _direction, limit, ...filters } = input;
 	const scope = cursorScope(userId, filters);
 	const cursor =
 		rawCursor === undefined

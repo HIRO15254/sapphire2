@@ -20,23 +20,39 @@ export const signedLedgerQuantitySchema = z
 		message: "A ledger quantity cannot be zero",
 	});
 
+function paymentFields<
+	const Roles extends readonly [LedgerRole, ...LedgerRole[]],
+>(roles: Roles) {
+	return {
+		assetId: z.string().min(1),
+		effect: z.enum(LEDGER_EFFECTS).default("real"),
+		priceId: z.string().min(1).optional(),
+		quantity: ledgerQuantitySchema,
+		role: z.enum(roles),
+	};
+}
+
 export function paymentsSchema<
 	const Roles extends readonly [LedgerRole, ...LedgerRole[]],
 >(roles: Roles) {
-	return z.array(
-		z.object({
-			assetId: z.string().min(1),
-			effect: z.enum(LEDGER_EFFECTS).default("real"),
-			priceId: z.string().min(1).optional(),
-			quantity: ledgerQuantitySchema,
-			role: z.enum(roles),
-		})
-	);
+	return z.array(z.object(paymentFields(roles)));
+}
+
+export function paymentsInputSchema<
+	const Roles extends readonly [LedgerRole, ...LedgerRole[]],
+>(roles: Roles) {
+	return z.array(z.strictObject(paymentFields(roles)));
 }
 
 const clockFields = {
-	startLevel: z.number().int().min(0).optional(),
-	timerStartedAt: z.number().int().nullable().optional(),
+	startLevel: z.number().int().min(1).optional(),
+	timerStartedAt: z
+		.number()
+		.int()
+		.min(0)
+		.max(8_640_000_000_000)
+		.nullable()
+		.optional(),
 };
 
 export const cashSessionStartPayload = z.object({

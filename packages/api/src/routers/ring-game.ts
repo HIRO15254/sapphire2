@@ -22,26 +22,26 @@ import {
 import { collectUnreachableRules } from "../services/rule-collection";
 
 const name = z.string().trim().min(1).max(100);
-export const ringGameListByRoomInputSchema = z.object({
+export const ringGameListByRoomInputSchema = z.strictObject({
 	includeArchived: z.boolean().optional(),
 	roomId: id,
 });
-export const ringGameIdInputSchema = z.object({ id });
-export const ringGameCreateInputSchema = z.object({
+export const ringGameIdInputSchema = z.strictObject({ id });
+export const ringGameCreateInputSchema = z.strictObject({
 	defaultAssetId: id.nullable().optional(),
 	memo: memoSchema.nullable().optional(),
 	name,
 	roomId: id,
 	rule: cashRuleInputSchema,
 });
-export const ringGameUpdateInputSchema = z.object({
+export const ringGameUpdateInputSchema = z.strictObject({
 	defaultAssetId: id.nullable().optional(),
 	id,
 	memo: memoSchema.nullable().optional(),
 	name: name.optional(),
 	rule: cashRuleInputSchema.optional(),
 });
-export const ringGameRestoreRuleInputSchema = z.object({
+export const ringGameRestoreRuleInputSchema = z.strictObject({
 	id,
 	ruleVersionId: id,
 });

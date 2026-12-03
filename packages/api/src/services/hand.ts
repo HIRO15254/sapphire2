@@ -35,7 +35,7 @@ import {
 } from "../lib/batch";
 import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { isForeignKeyConstraintError } from "../lib/db-errors";
-import { instantSchema } from "../lib/instant";
+import { pastInstantSchema } from "../lib/instant";
 import { validateTagsOwnership } from "../lib/ownership";
 import {
 	casUpdate,
@@ -88,10 +88,10 @@ const handContextFields = {
 	variantId: z.string().min(1).nullable(),
 };
 
-export const handAddInputSchema = z.object({
+export const handAddInputSchema = z.strictObject({
 	playSessionId: idSchema,
 	...z.object(handContextFields).partial().shape,
-	playedAt: instantSchema.optional(),
+	playedAt: pastInstantSchema.optional(),
 });
 
 const handSummaryFields = {
@@ -101,7 +101,7 @@ const handSummaryFields = {
 	rake: chipsSchema.nullable(),
 };
 
-const handSeatSchema = z.object({
+const handSeatSchema = z.strictObject({
 	holeCards: cardListSchema(MAX_HOLE_CARDS).nullable(),
 	net: chipResultSchema.nullable(),
 	playerId: z.string().min(1).nullable(),
@@ -112,8 +112,8 @@ const handSeatSchema = z.object({
 
 const tagReviewsSchema = z
 	.array(
-		z.object({
-			reviewedAt: instantSchema.nullable(),
+		z.strictObject({
+			reviewedAt: pastInstantSchema.nullable(),
 			tagId: z.string().min(1),
 		})
 	)
@@ -131,13 +131,13 @@ const handUpdateFields = {
 	tagReviews: tagReviewsSchema.optional(),
 };
 
-export const handSetTagsInputSchema = z.object({
+export const handSetTagsInputSchema = z.strictObject({
 	id: z.string().min(1),
 	tagIds: tagIdsSchema.optional(),
 	tagReviews: tagReviewsSchema.optional(),
 });
 
-const handActionSchema = z.object({
+const handActionSchema = z.strictObject({
 	action: z.enum(HAND_ACTIONS),
 	allIn: z.boolean(),
 	amount: chipsSchema.nullable(),
@@ -160,12 +160,12 @@ function checkShowedCards(
 }
 
 export const handUpdateInputSchema = z.discriminatedUnion("detail", [
-	z.object({
+	z.strictObject({
 		...handUpdateFields,
 		detail: z.literal("count"),
 	}),
 	z
-		.object({
+		.strictObject({
 			...handUpdateFields,
 			detail: z.literal("summary"),
 			...handSummaryFields,
@@ -175,7 +175,7 @@ export const handUpdateInputSchema = z.discriminatedUnion("detail", [
 			checkShowedCards(input.hero, ctx, ["hero"]);
 		}),
 	z
-		.object({
+		.strictObject({
 			...handUpdateFields,
 			detail: z.literal("full"),
 			...handSummaryFields,

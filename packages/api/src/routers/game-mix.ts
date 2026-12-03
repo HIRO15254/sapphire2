@@ -242,14 +242,14 @@ async function selectMix(
 
 export const gameMixListInputSchema = gameMasterListInputSchema();
 
-export const gameMixIdInputSchema = z.object({ id: idSchema });
+export const gameMixIdInputSchema = z.strictObject({ id: idSchema });
 
-export const gameMixCreateInputSchema = z.object({
+export const gameMixCreateInputSchema = z.strictObject({
 	games: gamesSchema,
 	label: labelSchema,
 });
 
-export const gameMixUpdateInputSchema = z.object({
+export const gameMixUpdateInputSchema = z.strictObject({
 	games: gamesSchema.optional(),
 	id: idSchema,
 	label: labelSchema.optional(),

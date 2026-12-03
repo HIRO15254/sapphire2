@@ -9,8 +9,8 @@ import { TRPCError } from "@trpc/server";
 import z from "zod";
 import { protectedProcedure, router } from "../index";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
-import { decodeCursor, encodeCursor } from "../lib/cursor";
-import { instantSchema } from "../lib/instant";
+import { decodeCursor, encodeCursor, pageCursorFields } from "../lib/cursor";
+import { pastInstantSchema } from "../lib/instant";
 import { validateEntityOwnership } from "../lib/ownership";
 import { runGuardedBatch } from "../lib/write-guard";
 import {
@@ -42,11 +42,11 @@ const ledgerCursorSchema = z.object({
 	occurredAt: z.number().int().min(-8_640_000_000_000).max(8_640_000_000_000),
 });
 
-export const ledgerIdInputSchema = z.object({ id: z.string().min(1) });
+export const ledgerIdInputSchema = z.strictObject({ id: z.string().min(1) });
 
-export const ledgerListByAssetInputSchema = z.object({
+export const ledgerListByAssetInputSchema = z.strictObject({
 	assetId: z.string().min(1),
-	cursor: z.string().optional(),
+	...pageCursorFields,
 	limit: z
 		.number()
 		.int()
@@ -55,25 +55,25 @@ export const ledgerListByAssetInputSchema = z.object({
 		.default(DEFAULT_LEDGER_PAGE_SIZE),
 });
 
-export const ledgerCreateAdjustmentInputSchema = z.object({
+export const ledgerCreateAdjustmentInputSchema = z.strictObject({
 	assetId: z.string().min(1),
 	categoryId: z.string().min(1).optional(),
 	memo: ledgerMemo.optional(),
-	occurredAt: instantSchema,
+	occurredAt: pastInstantSchema,
 	quantity: signedLedgerQuantitySchema,
 });
 
-const exchangeLeg = z.object({
+const exchangeLeg = z.strictObject({
 	assetId: z.string().min(1),
 	quantity: ledgerQuantitySchema,
 });
 
 export const ledgerCreateExchangeInputSchema = z
-	.object({
+	.strictObject({
 		categoryId: z.string().min(1).optional(),
 		from: exchangeLeg,
 		memo: ledgerMemo.optional(),
-		occurredAt: instantSchema,
+		occurredAt: pastInstantSchema,
 		to: exchangeLeg,
 	})
 	.refine((value) => value.from.assetId !== value.to.assetId, {
@@ -81,11 +81,11 @@ export const ledgerCreateExchangeInputSchema = z
 		path: ["to", "assetId"],
 	});
 
-export const ledgerUpdateInputSchema = z.object({
+export const ledgerUpdateInputSchema = z.strictObject({
 	categoryId: z.string().min(1).nullable().optional(),
 	id: z.string().min(1),
 	memo: ledgerMemo.nullable().optional(),
-	occurredAt: instantSchema.optional(),
+	occurredAt: pastInstantSchema.optional(),
 	quantity: signedLedgerQuantitySchema.optional(),
 });
 

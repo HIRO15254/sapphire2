@@ -44,12 +44,12 @@ type TournamentRow = typeof tournament.$inferSelect;
 
 const nameSchema = z.string().trim().min(1).max(100);
 
-export const tournamentListByRoomInputSchema = z.object({
+export const tournamentListByRoomInputSchema = z.strictObject({
 	includeArchived: z.boolean().optional(),
 	roomId: idSchema,
 });
 
-export const tournamentIdInputSchema = z.object({ id: idSchema });
+export const tournamentIdInputSchema = z.strictObject({ id: idSchema });
 
 const createFields = {
 	defaultAssetId: idSchema.nullable().optional(),
@@ -67,27 +67,27 @@ const updateFields = {
 	tagIds: tagIdsSchema.optional(),
 };
 
-export const tournamentCreateInputSchema = z.object({
+export const tournamentCreateInputSchema = z.strictObject({
 	...createFields,
 	rule: tournamentRuleInputSchema,
 });
 
-export const tournamentCreateWithLevelsInputSchema = z.object({
+export const tournamentCreateWithLevelsInputSchema = z.strictObject({
 	...createFields,
 	rule: tournamentRuleWithLevelsInputSchema,
 });
 
-export const tournamentUpdateInputSchema = z.object({
+export const tournamentUpdateInputSchema = z.strictObject({
 	...updateFields,
 	rule: tournamentRuleInputSchema.optional(),
 });
 
-export const tournamentUpdateWithLevelsInputSchema = z.object({
+export const tournamentUpdateWithLevelsInputSchema = z.strictObject({
 	...updateFields,
 	rule: tournamentRuleWithLevelsInputSchema,
 });
 
-export const tournamentRestoreRuleInputSchema = z.object({
+export const tournamentRestoreRuleInputSchema = z.strictObject({
 	id: idSchema,
 	ruleVersionId: idSchema,
 });

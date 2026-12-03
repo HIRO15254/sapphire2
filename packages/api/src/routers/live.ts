@@ -2,7 +2,7 @@ import {
 	END_STATES_REQUIRING_STACK,
 	SETTLING_END_STATES,
 } from "@sapphire2/db/constants/entry";
-import { paymentsSchema } from "@sapphire2/db/constants/play-event-payloads";
+import { paymentsInputSchema } from "@sapphire2/db/constants/play-event-payloads";
 import { dateOnlySchema } from "@sapphire2/db/schemas/date-only";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import z from "zod";
@@ -59,18 +59,18 @@ const startSharedFields = {
 };
 
 export const liveCreateInputSchema = z.discriminatedUnion("kind", [
-	z.object({
+	z.strictObject({
 		kind: z.literal("cash"),
 		...startSharedFields,
-		payments: paymentsSchema(["buy_in"]).max(MAX_ENTRY_PAYMENTS),
+		payments: paymentsInputSchema(["buy_in"]).max(MAX_ENTRY_PAYMENTS),
 		ringGameId: idSchema.optional(),
 		rule: cashRuleInputSchema.optional(),
 	}),
-	z.object({
+	z.strictObject({
 		kind: z.literal("tournament"),
 		...startSharedFields,
 		initialStack: z.number().int().min(0).optional(),
-		payments: paymentsSchema(["buy_in", "fee"]).max(MAX_ENTRY_PAYMENTS),
+		payments: paymentsInputSchema(["buy_in", "fee"]).max(MAX_ENTRY_PAYMENTS),
 		rule: tournamentRuleInputSchema.optional(),
 		startLevel: positiveCountSchema.optional(),
 		timerStartedAt: instantSchema.optional(),
@@ -78,37 +78,37 @@ export const liveCreateInputSchema = z.discriminatedUnion("kind", [
 	}),
 ]);
 
-export const liveCompleteInputSchema = z.object({
+export const liveCompleteInputSchema = z.strictObject({
 	beforeDeadline: z.boolean().optional(),
 	endState: z.enum(SETTLING_END_STATES),
 	id: idSchema,
 	occurredAt: instantSchema.optional(),
-	payments: paymentsSchema(["cash_out", "prize", "bounty"]).max(
+	payments: paymentsInputSchema(["cash_out", "prize", "bounty"]).max(
 		MAX_ENTRY_PAYMENTS
 	),
 	placement: positiveCountSchema.optional(),
 	totalEntries: positiveCountSchema.optional(),
 });
 
-export const liveEndPlayInputSchema = z.object({
+export const liveEndPlayInputSchema = z.strictObject({
 	endState: z.enum(END_STATES_REQUIRING_STACK),
 	id: idSchema,
 	occurredAt: instantSchema.optional(),
 	stackAmount: z.number().int().min(0),
 });
 
-export const liveStartNextPlayInputSchema = z.object({
+export const liveStartNextPlayInputSchema = z.strictObject({
 	id: idSchema,
 	label: z.string().max(50).optional(),
 	localDate: dateOnlySchema.optional(),
-	payments: paymentsSchema(["reentry", "fee"])
+	payments: paymentsInputSchema(["reentry", "fee"])
 		.max(MAX_ENTRY_PAYMENTS)
 		.optional(),
 	startedAt: instantSchema.optional(),
 	startLevel: positiveCountSchema.optional(),
 });
 
-const liveIdInputSchema = z.object({ id: idSchema });
+const liveIdInputSchema = z.strictObject({ id: idSchema });
 
 export const liveCreateAndAssignRingGameInputSchema =
 	ringGameCreateInputSchema.extend({ entryId: idSchema });
@@ -285,7 +285,7 @@ export const liveRouter = router({
 
 	update: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				assetId: idSchema.nullable().optional(),
 				id: idSchema,
 				memo: memoSchema.nullable().optional(),

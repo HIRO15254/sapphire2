@@ -38,7 +38,7 @@ interface PlayerTagOutput {
 }
 
 export const playerListInputSchema = z
-	.object({
+	.strictObject({
 		search: z.string().max(100).optional(),
 		tagIds: tagIdsSchema.optional(),
 	})
@@ -109,7 +109,7 @@ async function withTags<T extends { id: string }>(
 export const playerRouter = router({
 	create: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				memo: memoSchema.optional(),
 				name: playerNameSchema,
 				tagIds: tagIdsSchema.optional(),
@@ -142,7 +142,7 @@ export const playerRouter = router({
 		}),
 
 	delete: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "player", input.id, userId);
@@ -192,7 +192,7 @@ export const playerRouter = router({
 		}),
 
 	getById: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.query(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			const found = await validateEntityOwnership(
@@ -296,7 +296,7 @@ export const playerRouter = router({
 
 	update: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				id: idSchema,
 				memo: memoSchema.optional().nullable(),
 				name: playerNameSchema.optional(),
