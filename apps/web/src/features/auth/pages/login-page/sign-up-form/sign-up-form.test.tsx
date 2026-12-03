@@ -31,16 +31,16 @@ vi.mock("@/lib/auth-client", () => ({
 		signUp: {
 			email: mocks.signUpEmail,
 		},
-		useSession: () => ({
-			isPending: false,
-		}),
 	},
 }));
 
 describe("SignUpForm", () => {
 	it("submits valid credentials and calls the switch callback", async () => {
 		const user = userEvent.setup();
-		mocks.signUpEmail.mockResolvedValue(undefined);
+		mocks.signUpEmail.mockResolvedValue({
+			data: null,
+			error: { status: 500, statusText: "Internal Server Error" },
+		});
 
 		render(<SignUpForm onSwitchToSignIn={mocks.onSwitchToSignIn} />);
 
@@ -63,9 +63,9 @@ describe("SignUpForm", () => {
 
 	it("marks the taken email invalid until the email changes", async () => {
 		const user = userEvent.setup();
-		mocks.signUpEmail.mockImplementation((_credentials, callbacks) => {
-			callbacks.onError({ error: { code: "USER_ALREADY_EXISTS" } });
-			return Promise.resolve();
+		mocks.signUpEmail.mockResolvedValue({
+			data: null,
+			error: { code: "USER_ALREADY_EXISTS", status: 422 },
 		});
 		render(<SignUpForm onSwitchToSignIn={mocks.onSwitchToSignIn} />);
 		await user.type(screen.getByLabelText("Name"), "Hero");

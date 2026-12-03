@@ -2,10 +2,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
+import { pausePreviewAutoLogin } from "@/shared/lib/preview-auto-login";
 import { clearPersistedQueryCache } from "@/utils/trpc";
 
 const SIGN_OUT_FAILED = "Couldn't sign out";
-const SIGN_OUT_OFFLINE = "Check your connection and try again.";
 
 export function useSignOut() {
 	const navigate = useNavigate();
@@ -17,17 +21,20 @@ export function useSignOut() {
 		}
 		setIsSignOutPending(true);
 		try {
-			const { error } = await authClient.signOut();
+			const outcome = await runAuthRequest(authClient.signOut());
+			if (outcome.kind === "unreachable") {
+				toast.error(SIGN_OUT_FAILED, { description: AUTH_UNREACHABLE_MESSAGE });
+				return;
+			}
 			await clearPersistedQueryCache().catch(() => undefined);
-			if (error) {
+			if (outcome.kind === "error") {
 				toast.error(SIGN_OUT_FAILED, {
-					description: error.message ?? undefined,
+					description: outcome.error.message ?? undefined,
 				});
 				return;
 			}
+			pausePreviewAutoLogin();
 			navigate({ to: "/" });
-		} catch {
-			toast.error(SIGN_OUT_FAILED, { description: SIGN_OUT_OFFLINE });
 		} finally {
 			setIsSignOutPending(false);
 		}

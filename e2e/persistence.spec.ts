@@ -151,7 +151,7 @@ test("serves the installed app shell offline with the persisted account cache", 
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 	await expect(
-		page.getByText("Offline — changes will sync when back online", {
+		page.getByText("Offline — showing saved data", {
 			exact: true,
 		})
 	).toBeVisible();

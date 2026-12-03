@@ -5,22 +5,29 @@ import {
 	socialErrorCallbackUrl,
 } from "@/features/auth/utils/login-continuation";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 
 const RETRY_MESSAGE = "Try again.";
 
 async function requestSocialSignIn(
 	provider: SocialProvider
 ): Promise<string | null> {
-	try {
-		const result = await authClient.signIn.social({
+	const outcome = await runAuthRequest(
+		authClient.signIn.social({
 			callbackURL: socialCallbackUrl(),
 			errorCallbackURL: socialErrorCallbackUrl(provider),
 			provider,
-		});
-		return result.error ? result.error.message || RETRY_MESSAGE : null;
-	} catch {
-		return RETRY_MESSAGE;
+		})
+	);
+	if (outcome.kind === "unreachable") {
+		return AUTH_UNREACHABLE_MESSAGE;
 	}
+	return outcome.kind === "error"
+		? outcome.error.message || RETRY_MESSAGE
+		: null;
 }
 
 export function useSocialSignIn(

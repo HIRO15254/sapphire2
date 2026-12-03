@@ -1,8 +1,17 @@
 import { SET_PASSWORD_MESSAGES } from "@sapphire2/api/set-password";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LinkedAccounts } from "./linked-accounts";
+
+function renderLinkedAccounts() {
+	return render(
+		<QueryClientProvider client={new QueryClient()}>
+			<LinkedAccounts />
+		</QueryClientProvider>
+	);
+}
 
 const NEW_PASSWORD_RE = /New password/u;
 const CONFIRM_PASSWORD_RE = /Confirm password/u;
@@ -27,10 +36,14 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		$fetch: mocks.fetchSetPassword,
+		getSession: () =>
+			Promise.resolve({
+				data: { user: { email: "user@example.com" } },
+				error: null,
+			}),
 		linkSocial: mocks.linkSocial,
 		listAccounts: mocks.listAccounts,
 		unlinkAccount: mocks.unlinkAccount,
-		useSession: () => ({ data: { user: { email: "user@example.com" } } }),
 	},
 }));
 
@@ -58,7 +71,7 @@ describe("LinkedAccounts", () => {
 			data: [{ accountId: "google-1", id: "1", providerId: "google" }],
 		});
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await screen.findByText("Email and password");
 		expect(screen.getByRole("button", { name: "Set password" })).toBeVisible();
@@ -84,7 +97,7 @@ describe("LinkedAccounts", () => {
 			data: [{ accountId: "google-1", id: "1", providerId: "google" }],
 		});
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await screen.findByText("Email and password");
 		expect(screen.queryByLabelText(NEW_PASSWORD_RE)).not.toBeInTheDocument();
@@ -93,7 +106,7 @@ describe("LinkedAccounts", () => {
 	it("shows an error instead of loading indefinitely when accounts cannot be loaded", async () => {
 		mocks.listAccounts.mockRejectedValue(new Error("Network unavailable"));
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		expect(
 			await screen.findByText("Couldn't load your sign-in methods.")
@@ -109,7 +122,7 @@ describe("LinkedAccounts", () => {
 		});
 		mocks.fetchSetPassword.mockResolvedValue({ error: null });
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await screen.findByText("Email and password");
 		await user.click(screen.getByRole("button", { name: "Set password" }));
@@ -153,7 +166,7 @@ describe("LinkedAccounts", () => {
 			},
 		});
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await screen.findByText("Email and password");
 		await user.click(screen.getByRole("button", { name: "Set password" }));
@@ -187,7 +200,7 @@ describe("LinkedAccounts", () => {
 			})
 		);
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await screen.findByText("Email and password");
 		await user.click(screen.getByRole("button", { name: "Set password" }));
@@ -223,7 +236,7 @@ describe("LinkedAccounts", () => {
 		});
 		mocks.unlinkAccount.mockResolvedValue({ error: null });
 
-		render(<LinkedAccounts />);
+		renderLinkedAccounts();
 
 		await user.click(
 			await screen.findByRole("button", { name: "Unlink Google" })

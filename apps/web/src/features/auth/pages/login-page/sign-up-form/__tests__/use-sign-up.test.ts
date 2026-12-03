@@ -26,7 +26,6 @@ vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		signIn: { social: mocks.social },
 		signUp: { email: mocks.email },
-		useSession: () => ({ isPending: false }),
 	},
 }));
 
@@ -45,10 +44,7 @@ describe("useSignUp", () => {
 		});
 	}
 	it("enters the app and offers a passkey after sign-up", async () => {
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onSuccess();
-			return Promise.resolve();
-		});
+		mocks.email.mockResolvedValue({ data: { user: {} }, error: null });
 		const { result } = renderHook(() => useSignUp());
 		await submit(result.current.form);
 		expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
@@ -56,10 +52,7 @@ describe("useSignUp", () => {
 	});
 	it("resumes OAuth without offering a passkey", async () => {
 		stubLocation({ search: OAUTH_AUTHORIZE_SEARCH });
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onSuccess();
-			return Promise.resolve();
-		});
+		mocks.email.mockResolvedValue({ data: { user: {} }, error: null });
 		const { result } = renderHook(() => useSignUp());
 		await submit(result.current.form);
 		const url = new URL(locationAssignCalls()[0]?.[0] as string);
@@ -72,11 +65,9 @@ describe("useSignUp", () => {
 		expect(mocks.offer).not.toHaveBeenCalled();
 	});
 	it("reports a taken email only for the submitted address", async () => {
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onError({
-				error: { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" },
-			});
-			return Promise.resolve();
+		mocks.email.mockResolvedValue({
+			data: null,
+			error: { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", status: 422 },
 		});
 		const { result } = renderHook(() => useSignUp());
 		await submit(result.current.form);

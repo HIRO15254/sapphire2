@@ -8,7 +8,6 @@ const OAUTH_AUTHORIZE_PARAMS = [
 	"code_challenge_method",
 	"nonce",
 	"prompt",
-	"max_age",
 	"login_hint",
 	"display",
 	"resource",
@@ -16,31 +15,18 @@ const OAUTH_AUTHORIZE_PARAMS = [
 
 const TRAILING_SLASH = /\/$/u;
 
-function toRecord(
-	search: Record<string, unknown> | string
-): Record<string, unknown> {
-	if (typeof search !== "string") {
-		return search;
-	}
-	return Object.fromEntries(new URLSearchParams(search));
-}
-
 export function resolveMcpAuthorizeRedirect(
 	serverUrl: string,
-	search: Record<string, unknown> | string
+	search: string
 ): string | null {
-	const record = toRecord(search);
-	if (
-		typeof record.client_id !== "string" ||
-		typeof record.response_type !== "string"
-	) {
+	const query = new URLSearchParams(search);
+	if (!(query.has("client_id") && query.has("response_type"))) {
 		return null;
 	}
 	const params = new URLSearchParams();
 	for (const key of OAUTH_AUTHORIZE_PARAMS) {
-		const value = record[key];
-		if (typeof value === "string") {
-			params.set(key, value);
+		for (const value of query.getAll(key)) {
+			params.append(key, value);
 		}
 	}
 	const base = serverUrl.replace(TRAILING_SLASH, "");
