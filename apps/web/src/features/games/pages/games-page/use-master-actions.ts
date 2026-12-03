@@ -2,24 +2,22 @@ import { useState } from "react";
 import {
 	type MasterTarget,
 	useArchiveGroup,
+	useArchiveMix,
 	useArchiveVariant,
 	useDeleteGroup,
+	useDeleteMix,
 	useDeleteVariant,
 	useRestoreGroup,
+	useRestoreMix,
 	useRestoreVariant,
 } from "@/features/games/hooks/use-game-mutations";
 import {
 	blockedReason,
 	findMaster,
 	type MasterData,
+	type MasterRef,
 } from "@/features/games/utils/game-lists";
-import { isActive } from "@/features/games/utils/game-masters";
-import type { FormKind } from "./use-master-form";
-
-interface ActionRef {
-	id: string;
-	kind: FormKind;
-}
+import { isActive, type MasterKind } from "@/features/games/utils/game-masters";
 
 function quietly(run: () => Promise<unknown>) {
 	run().catch(() => undefined);
@@ -27,29 +25,32 @@ function quietly(run: () => Promise<unknown>) {
 
 export function useMasterActions(
 	data: MasterData,
-	onEdit: (ref: ActionRef) => void
+	onEdit: (ref: MasterRef) => void
 ) {
-	const [menu, setMenu] = useState<ActionRef | null>(null);
-	const [deleting, setDeleting] = useState<ActionRef | null>(null);
-	const reasonFor = (kind: FormKind) => (id: string) =>
+	const [menu, setMenu] = useState<MasterRef | null>(null);
+	const [deleting, setDeleting] = useState<MasterRef | null>(null);
+	const reasonFor = (kind: MasterKind) => (id: string) =>
 		blockedReason(data, { id, kind });
 
 	const archivers = {
 		group: useArchiveGroup(reasonFor("group")),
+		mix: useArchiveMix(),
 		variant: useArchiveVariant(reasonFor("variant")),
 	};
 	const restorers = {
 		group: useRestoreGroup(),
+		mix: useRestoreMix(reasonFor("mix")),
 		variant: useRestoreVariant(reasonFor("variant")),
 	};
 	const deleters = {
 		group: useDeleteGroup(),
+		mix: useDeleteMix(),
 		variant: useDeleteVariant(),
 	};
 
 	const menuItem = findMaster(data, menu);
 	const deleteItem = findMaster(data, deleting);
-	const takeMenu = (): (ActionRef & MasterTarget) | null => {
+	const takeMenu = (): (MasterRef & MasterTarget) | null => {
 		setMenu(null);
 		return menu && menuItem ? { ...menu, label: menuItem.label } : null;
 	};
@@ -118,6 +119,6 @@ export function useMasterActions(
 				quietly(() => restorers[target.kind].mutateAsync(target));
 			}
 		},
-		onOpen: (kind: FormKind, id: string) => () => setMenu({ id, kind }),
+		onOpen: (kind: MasterKind, id: string) => () => setMenu({ id, kind }),
 	};
 }

@@ -1,29 +1,33 @@
 import { useState } from "react";
 import type {
 	GameGroup,
+	GameMix,
 	GameVariant,
 } from "@/features/games/hooks/use-game-masters";
 import {
 	useCreateGroup,
+	useCreateMix,
 	useCreateVariant,
 	useUpdateGroup,
+	useUpdateMix,
 	useUpdateVariant,
 } from "@/features/games/hooks/use-game-mutations";
 import { findMaster, type MasterData } from "@/features/games/utils/game-lists";
+import type { MasterKind } from "@/features/games/utils/game-masters";
 import type { GroupFormSubmit } from "./group-form";
+import type { MixFormSubmit } from "./mix-form";
 import type { VariantFormSubmit } from "./variant-form";
-
-export type FormKind = "group" | "variant";
 
 interface FormRef {
 	id: string | null;
-	kind: FormKind;
+	kind: MasterKind;
 }
 
 const TITLES = {
 	group: { create: "New structure", edit: "Edit structure" },
+	mix: { create: "New mix", edit: "Edit mix" },
 	variant: { create: "New game", edit: "Edit game" },
-} as const satisfies Record<FormKind, { create: string; edit: string }>;
+} as const satisfies Record<MasterKind, { create: string; edit: string }>;
 
 function groupSnapshot(group: GameGroup) {
 	return {
@@ -42,18 +46,22 @@ export function useMasterForm(data: MasterData) {
 	const [target, setTarget] = useState<FormRef | null>(null);
 	const createVariant = useCreateVariant();
 	const updateVariant = useUpdateVariant();
+	const createMix = useCreateMix();
+	const updateMix = useUpdateMix();
 	const createGroup = useCreateGroup();
 	const updateGroup = useUpdateGroup();
 
-	const editing = (kind: FormKind) =>
+	const editing = (kind: MasterKind) =>
 		target?.kind === kind && target.id
 			? findMaster(data, { id: target.id, kind })
 			: undefined;
 	const variant = editing("variant") as GameVariant | undefined;
+	const mix = editing("mix") as GameMix | undefined;
 	const group = editing("group") as GameGroup | undefined;
 
 	const pending = {
 		group: createGroup.isPending || updateGroup.isPending,
+		mix: createMix.isPending || updateMix.isPending,
 		variant: createVariant.isPending || updateVariant.isPending,
 	};
 
@@ -65,11 +73,12 @@ export function useMasterForm(data: MasterData) {
 					isPending: pending[target.kind],
 					key: target.id ?? "new",
 					kind: target.kind,
+					mix: mix ?? null,
 					title: TITLES[target.kind][target.id ? "edit" : "create"],
 					variant: variant ?? null,
 				}
 			: null,
-		onEdit: (ref: { id: string; kind: FormKind }) => setTarget(ref),
+		onEdit: (ref: { id: string; kind: MasterKind }) => setTarget(ref),
 		onFormOpenChange: (open: boolean) => {
 			if (!open) {
 				setTarget(null);
@@ -86,7 +95,18 @@ export function useMasterForm(data: MasterData) {
 			}
 			setTarget(null);
 		},
-		onNew: (kind: FormKind) => setTarget({ id: null, kind }),
+		onMixSubmit: async (values: MixFormSubmit) => {
+			if (mix) {
+				await updateMix.mutateAsync(
+					{ id: mix.id, ...values },
+					{ games: mix.games, label: mix.label }
+				);
+			} else {
+				await createMix.mutateAsync(values);
+			}
+			setTarget(null);
+		},
+		onNew: (kind: MasterKind) => setTarget({ id: null, kind }),
 		onVariantSubmit: async (values: VariantFormSubmit) => {
 			if (variant) {
 				await updateVariant.mutateAsync(

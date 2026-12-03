@@ -37,6 +37,8 @@ type Group = typeof limit;
 type Variant = ReturnType<typeof gameVariant>;
 type Mix = ReturnType<typeof gameMix>;
 
+const DUO_ROW = /Duo/u;
+const MIXES_TAB = /Mixes/u;
 const NLH_ROW = /NL Hold'em/u;
 const PLO_ROW = /Pot Limit Omaha/u;
 const RAZZ_ROW = /Razz/u;
@@ -46,6 +48,7 @@ interface ServerState {
 	deleteGate: Promise<void> | undefined;
 	deletes: string[];
 	failGroups: boolean;
+	failMixUpdate: boolean;
 	failVariantUpdate: boolean;
 	groups: Group[];
 	mixes: Mix[];
@@ -57,6 +60,7 @@ const state: ServerState = {
 	deleteGate: undefined,
 	deletes: [],
 	failGroups: false,
+	failMixUpdate: false,
 	failVariantUpdate: false,
 	groups: [],
 	mixes: [],
@@ -68,6 +72,7 @@ function reset() {
 	state.deleteGate = undefined;
 	state.deletes = [];
 	state.failGroups = false;
+	state.failMixUpdate = false;
 	state.failVariantUpdate = false;
 	state.groups = [limit, stud, bigBet].map((group) => ({ ...group }));
 	state.variants = [
@@ -128,6 +133,28 @@ const router = t.router({
 	}),
 	gameMix: t.router({
 		list: t.procedure.input(z.unknown()).query(() => state.mixes),
+		update: t.procedure
+			.input(
+				z.object({
+					games: z.array(z.string()).optional(),
+					id: z.string(),
+					label: z.string().optional(),
+				})
+			)
+			.mutation(({ input }) => {
+				if (state.failMixUpdate) {
+					throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+				}
+				const mix = state.mixes.find((row) => row.id === input.id);
+				if (!mix) {
+					throw new TRPCError({ code: "FORBIDDEN" });
+				}
+				Object.assign(mix, {
+					games: input.games ?? mix.games,
+					label: input.label ?? mix.label,
+				});
+				return mix;
+			}),
 	}),
 	gameVariant: t.router({
 		archive: t.procedure
@@ -324,6 +351,52 @@ describe("GamesPage", () => {
 		);
 		expect(state.variants.find((row) => row.id === "plo")?.label).toBe("Omaha");
 		await toastFor("Game updated");
+	});
+
+	it("keeps an edited mix in the sheet when saving fails and saves it on retry", async () => {
+		state.failMixUpdate = true;
+		const user = userEvent.setup();
+		renderPage();
+		await screen.findByText("Pot Limit Omaha");
+
+		await user.click(screen.getByRole("tab", { name: MIXES_TAB }));
+		const menu = await openRow(user, DUO_ROW);
+		await user.click(within(menu).getByRole("button", { name: "Edit" }));
+		const sheet = await screen.findByRole("dialog", { name: "Edit mix" });
+		const name = within(sheet).getByLabelText("Name *");
+		await user.clear(name);
+		await user.type(name, "Trio");
+		await user.click(
+			within(sheet).getByRole("button", { name: "Choose games" })
+		);
+		const picker = await screen.findByRole("dialog", { name: "Games" });
+		await user.click(
+			within(picker).getByRole("checkbox", { name: "Pot Limit Omaha" })
+		);
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Games" })).toBeNull()
+		);
+
+		await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+		expect(
+			await screen.findByText("Couldn't save changes")
+		).toBeInTheDocument();
+		expect(within(sheet).getByLabelText("Name *")).toHaveValue("Trio");
+		expect(within(sheet).getByText("PLO")).toBeInTheDocument();
+
+		state.failMixUpdate = false;
+		await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Edit mix" })).toBeNull()
+		);
+		expect(state.mixes[0]).toMatchObject({
+			games: ["lhe", "nlh", "plo"],
+			label: "Trio",
+		});
+		await toastFor("Mix updated");
 	});
 
 	it("deletes an unused game only after confirming, without Undo", async () => {

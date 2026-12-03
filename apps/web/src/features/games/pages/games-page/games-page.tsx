@@ -29,6 +29,7 @@ import {
 	MasterList,
 	MasterSection,
 } from "./master-list";
+import { MixForm } from "./mix-form";
 import { useGamesPage } from "./use-games-page";
 import { VariantForm } from "./variant-form";
 
@@ -55,6 +56,7 @@ export function GamesPage() {
 		onMenuEdit,
 		onMenuOpenChange,
 		onMenuRestore,
+		onMixSubmit,
 		onOpen,
 		onRetryGroups,
 		onRetryMixes,
@@ -140,6 +142,7 @@ export function GamesPage() {
 								key={row.id}
 								label={row.label}
 								mono
+								onOpen={onOpen("mix", row.id)}
 								summary={row.summary}
 							/>
 						))}
@@ -157,6 +160,7 @@ export function GamesPage() {
 									key={row.id}
 									label={row.label}
 									mono
+									onOpen={onOpen("mix", row.id)}
 									summary={row.summary}
 								/>
 							))}
@@ -237,6 +241,19 @@ export function GamesPage() {
 				/>
 			);
 		}
+		if (form.kind === "mix") {
+			return (
+				<MixForm
+					formId={FORM_ID}
+					groups={data.groups}
+					key={form.key}
+					mix={form.mix}
+					mixes={data.mixes}
+					onSubmit={onMixSubmit}
+					variants={data.variants ?? []}
+				/>
+			);
+		}
 		return (
 			<GroupForm
 				formId={FORM_ID}
@@ -296,16 +313,9 @@ export function GamesPage() {
 		<div className="bg-background text-foreground flex min-h-full flex-col">
 			<PageHeader
 				actions={
-					addLabel ? (
-						<IconButton
-							label={addLabel}
-							onClick={onAdd}
-							size="xl"
-							type="button"
-						>
-							<IconPlus aria-hidden />
-						</IconButton>
-					) : null
+					<IconButton label={addLabel} onClick={onAdd} size="xl" type="button">
+						<IconPlus aria-hidden />
+					</IconButton>
 				}
 				back={{ fallbackTo: "/more" }}
 				className="pr-0.5"
