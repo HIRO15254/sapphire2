@@ -254,6 +254,7 @@ const FEATURE_DEPENDENCIES: Record<string, string[]> = {
 	auth: [],
 	games: [],
 	home: [],
+	live: [],
 	more: [],
 	settings: ["assets", "update-notes"],
 	"update-notes": [],
