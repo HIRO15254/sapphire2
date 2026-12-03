@@ -2,11 +2,11 @@ import type { Database } from "@sapphire2/db";
 import { isLedgerWalletRole } from "@sapphire2/db/constants/ledger";
 import { ledgerCategory, ledgerLine } from "@sapphire2/db/schema/ledger";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
 import type { BatchStatement } from "../lib/batch";
 import { validateEntityOwnership } from "../lib/ownership";
-import { runGuardedBatch } from "../lib/write-guard";
+import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
 
 export interface AdjustmentInput {
 	assetId: string;
@@ -241,6 +241,15 @@ export async function updateWalletLine(
 		statements.push(
 			activeReferenceGuard(db, ledgerCategory, patch.categoryId, userId)
 		);
+	} else if (patch.categoryId) {
+		statements.push(
+			guardStatement(
+				db,
+				"kept category",
+				sql`EXISTS (SELECT 1 FROM ${ledgerLine} WHERE ${ledgerLine.id} = ${found.id}
+				AND ${ledgerLine.userId} = ${userId} AND ${ledgerLine.categoryId} = ${patch.categoryId})`
+			)
+		);
 	}
 	if (found.role === "exchange" && found.transferId !== null) {
 		if (quantity !== undefined && quantity > 0 !== found.quantity > 0) {
@@ -262,14 +271,18 @@ export async function updateWalletLine(
 		);
 	}
 	statements.push(
-		db
-			.update(ledgerLine)
-			.set({
-				...(found.role === "exchange" ? {} : shared),
-				...(quantity === undefined ? {} : { quantity }),
-				updatedAt: now,
-			})
-			.where(and(eq(ledgerLine.id, found.id), eq(ledgerLine.userId, userId)))
+		...casUpdate(
+			db,
+			"wallet line",
+			db
+				.update(ledgerLine)
+				.set({
+					...(found.role === "exchange" ? {} : shared),
+					...(quantity === undefined ? {} : { quantity }),
+					updatedAt: now,
+				})
+				.where(and(eq(ledgerLine.id, found.id), eq(ledgerLine.userId, userId)))
+		)
 	);
 	await runGuardedBatch(db, statements);
 	return found.transferId === null

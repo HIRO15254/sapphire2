@@ -19,7 +19,12 @@ import {
 	loadEntryEventState,
 	resolveAppendTarget,
 } from "./entry-live-writes";
-import { assertLiveEntry, loadEntryRuleFacts } from "./live-entry";
+import {
+	assertLiveEntry,
+	eventInstant,
+	loadEntryRuleFacts,
+	playEvents,
+} from "./live-entry";
 import {
 	type FoldedTablePlayer,
 	foldTablePlayers,
@@ -149,7 +154,11 @@ async function writeTableEvent(
 		change: {
 			events: [
 				{
-					occurredAt: new Date(Math.floor(write.now.getTime() / 1000) * 1000),
+					occurredAt: eventInstant(
+						undefined,
+						write.now,
+						playEvents(write.state, resolveAppendTarget(write.state, undefined))
+					),
 					payload:
 						write.type === "player_leave" || write.seatPosition === undefined
 							? { playerId: write.playerId }

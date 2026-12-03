@@ -83,6 +83,45 @@ describe("wallet writes on D1", () => {
 		expect(await lines(api)).toEqual([]);
 	});
 
+	test("an edit conflicts with its line deleted, or its archived category cleared, before the write", async ({
+		api,
+	}) => {
+		const currency = await createAsset(api.alice, "Race currency");
+		const category = requireCreatedRow(
+			await api.alice.ledgerCategory.create({ name: "Old" })
+		);
+		const line = requireCreatedRow(
+			await api.alice.ledger.createAdjustment({
+				assetId: currency.id,
+				categoryId: category.id,
+				occurredAt: T0,
+				quantity: 100,
+			})
+		);
+		await api.alice.ledgerCategory.archive({ id: category.id });
+		const clearing = api.raceCaller("alice", () =>
+			api.alice.ledger.update({ categoryId: null, id: line.id })
+		);
+		await expect(
+			clearing.ledger.update({
+				categoryId: category.id,
+				id: line.id,
+				memo: "Kept",
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect((await lines(api)).map(({ categoryId }) => categoryId)).toEqual([
+			null,
+		]);
+
+		const deleting = api.raceCaller("alice", () =>
+			api.alice.ledger.delete({ id: line.id })
+		);
+		await expect(
+			deleting.ledger.update({ id: line.id, memo: "Gone" })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(await lines(api)).toEqual([]);
+	});
+
 	test("an adjustment moves the balance and an exchange stores two opposite real lines of distinct assets under one transfer id, keeping epoch seconds exact", async ({
 		api,
 	}) => {

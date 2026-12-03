@@ -129,6 +129,26 @@ const CHECKS: Check[] = [
 		rule: ".claude/rules/api-data-integrity.md (SA2-196)",
 	},
 	{
+		excludePath: /__tests__|\.test\.|routers\/mcp-connection\.ts$/u,
+		globs: [
+			"packages/api/src/routers/**/*.ts",
+			"packages/api/src/services/**/*.ts",
+		],
+		name: "raw batch in a write path — use runGuardedBatch or guardedBatch so guard and FK failures become CONFLICT",
+		pattern: /\bdb\.batch\s*\(|\brunBatch\s*\(/u,
+		rule: ".claude/rules/api-data-integrity.md (SA2-526)",
+	},
+	{
+		excludePath: /__tests__|\.test\./u,
+		globs: [
+			"packages/api/src/routers/**/*.ts",
+			"packages/api/src/services/**/*.ts",
+		],
+		name: "event time stamped from the server clock — default it with eventInstant so it never precedes the play's events",
+		pattern: /\boccurredAt\s*(?::|\?\?)\s*(?:new Date\(|(?:write\.)?now\b)/u,
+		rule: "docs/design/api.md (event times, SA2-493)",
+	},
+	{
 		excludePath:
 			/packages\/api\/src\/ai\/models\.ts$|scripts\/audit-run\.ts$|scripts\/__tests__\/audit-run\.test\.ts$/u,
 		globs: [

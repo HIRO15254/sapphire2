@@ -270,7 +270,26 @@ export async function prepareCashRule(
 		return { id: current.id, statements: [] as BatchStatement[] };
 	}
 	assertFixedAnteTypes(input.stakes ?? [], structures);
-	const stakeGuards = await assertStakeBlinds(db, userId, stakes, structures);
+	const stakeGuards = await assertStakeBlinds(
+		db,
+		userId,
+		stakes,
+		structures
+	).catch((error: unknown) => {
+		if (
+			current ||
+			input.stakes !== undefined ||
+			!(error instanceof TRPCError) ||
+			error.code !== "BAD_REQUEST"
+		) {
+			throw error;
+		}
+		throw new TRPCError({
+			cause: error,
+			code: "BAD_REQUEST",
+			message: `${error.message}: a new cash rule has no blinds to carry, so send rule.stakes`,
+		});
+	});
 	const id = crypto.randomUUID();
 	const statements: BatchStatement[] = [
 		...stakeGuards,

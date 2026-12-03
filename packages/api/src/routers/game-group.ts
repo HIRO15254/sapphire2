@@ -9,8 +9,9 @@ import {
 import { anteTypeSchema } from "@sapphire2/db/schemas/game";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNotNull, isNull, notExists } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import z from "zod";
+import { CONCURRENT_CHANGE_MESSAGE } from "../concurrent-change";
 import { protectedProcedure, router } from "../index";
 import { validateEntityOwnership } from "../lib/ownership";
 import { seedDefaultGameData } from "../services/seed-game-data";
@@ -169,6 +170,7 @@ export const gameGroupRouter = router({
 				blind3Required: input.blind3Required ?? false,
 			};
 			assertRequiredFieldsLabeled(blinds);
+			await seedDefaultGameData(ctx.db, userId);
 			await runLabelWrite(ctx.db, "game group", userId, input.label, () =>
 				ctx.db.insert(gameGroup).values({
 					builtinKey: null,
@@ -314,6 +316,13 @@ export const gameGroupRouter = router({
 							and(
 								eq(gameGroup.id, input.id),
 								eq(gameGroup.userId, userId),
+								...BLIND_FIELDS.flatMap((field) => [
+									sql`${gameGroup[`blind${field}Label`]} IS ${found[`blind${field}Label`]}`,
+									eq(
+										gameGroup[`blind${field}Required`],
+										found[`blind${field}Required`]
+									),
+								]),
 								...clearedFields.flatMap((field) =>
 									noStoredStakeValues(ctx.db, input.id, field)
 								)
@@ -322,10 +331,22 @@ export const gameGroupRouter = router({
 						.returning({ id: gameGroup.id })
 			);
 			if (updated.length === 0) {
+				const current = await validateEntityOwnership(
+					ctx.db,
+					"gameGroup",
+					input.id,
+					userId
+				);
 				throw new TRPCError({
 					code: "CONFLICT",
-					message:
-						"Saved stakes still have a value in a blind field whose label you are removing; clear those values first",
+					message: BLIND_FIELDS.every(
+						(field) =>
+							current[`blind${field}Label`] === found[`blind${field}Label`] &&
+							current[`blind${field}Required`] ===
+								found[`blind${field}Required`]
+					)
+						? "Saved stakes still have a value in a blind field whose label you are removing; clear those values first"
+						: CONCURRENT_CHANGE_MESSAGE,
 				});
 			}
 			return await selectGroup(ctx.db, userId, input.id);

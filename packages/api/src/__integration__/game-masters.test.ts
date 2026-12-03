@@ -129,7 +129,7 @@ describe("game masters (real D1)", () => {
 		]);
 	});
 
-	test("seeding conflicts with a concurrent custom group create", async ({
+	test("seeding conflicts with a concurrent custom group create, which seeds the built-ins before its own group", async ({
 		api,
 	}) => {
 		const raced = api.raceCaller("alice", async () => {
@@ -139,8 +139,10 @@ describe("game masters (real D1)", () => {
 			code: "CONFLICT",
 		});
 		expect(
-			(await api.alice.gameGroup.list()).map((group) => group.label)
-		).toEqual(["Custom"]);
+			(await api.alice.gameGroup.list())
+				.map((group) => group.builtinKey ?? group.label)
+				.sort()
+		).toEqual(["Custom", "bigbet", "limit", "stud"]);
 	});
 
 	test("stake creation conflicts with a concurrent blind requirement change", async ({
@@ -175,6 +177,27 @@ describe("game masters (real D1)", () => {
 		expect(await api.alice.ringGame.listByRoom({ roomId: room.id })).toEqual(
 			[]
 		);
+	});
+
+	test("a group update conflicts with a blind field changed before its write instead of overwriting it", async ({
+		api,
+	}) => {
+		const { group } = await createDrawMasters(api);
+		const raced = api.raceCaller("alice", async () => {
+			await api.alice.gameGroup.update({
+				blind3Label: "Straddle",
+				id: group.id,
+			});
+		});
+		await expect(
+			raced.gameGroup.update({ id: group.id, label: "Draw Games" })
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "This was changed elsewhere. Reload and try again.",
+		});
+		expect(
+			(await api.alice.gameGroup.list()).find((row) => row.id === group.id)
+		).toMatchObject({ blind3Label: "Straddle", label: "Draw" });
 	});
 
 	test("an archived master leaves the default list, stays readable with includeArchived, keeps its name and blind slots, and restores", async ({
@@ -602,6 +625,6 @@ describe("game masters (real D1)", () => {
 				.select({ id: gameGroup.id })
 				.from(gameGroup)
 				.where(eq(gameGroup.userId, "bob"))
-		).toEqual([{ id: bobGroup.id }]);
+		).toContainEqual({ id: bobGroup.id });
 	});
 });
