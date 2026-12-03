@@ -1,5 +1,6 @@
 import { IconDeviceMobile, IconLogout } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { LiveMiniBar } from "@/features/live/components/live-mini-bar";
 import {
 	UpdateNotesProvider,
 	UpdateNotesSheet,
@@ -19,7 +20,7 @@ import { Spinner } from "@/shared/components/ui/spinner";
 import { useAuthenticatedShell } from "./use-authenticated-shell";
 
 export function AuthenticatedShell({ children }: { children: ReactNode }) {
-	const { email, isDesktop, isSignOutPending, onSignOut } =
+	const { email, isDesktop, isSignOutPending, onSignOut, showNav } =
 		useAuthenticatedShell();
 
 	if (isDesktop) {
@@ -59,7 +60,8 @@ export function AuthenticatedShell({ children }: { children: ReactNode }) {
 			<div className="bg-background text-foreground flex h-svh flex-col">
 				<OnlineStatusBar />
 				<div className="min-h-0 flex-1 overflow-auto">{children}</div>
-				<MobileNav />
+				<LiveMiniBar />
+				{showNav ? <MobileNav /> : null}
 				<UpdateNotesSheet />
 			</div>
 		</UpdateNotesProvider>
