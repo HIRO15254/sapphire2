@@ -91,8 +91,25 @@ export function useCreateAsset() {
 	return useUndoableMutation(
 		trpc.asset.create.mutationOptions({ onSettled: invalidate }),
 		{
-			inverse: (_variables, asset) =>
-				undo(() => trpcClient.asset.delete.mutate({ id: asset.id })),
+			inverse: (variables, asset) =>
+				undo(async () => {
+					const initialQuotes = new Set(
+						(variables.initialRates ?? []).map((rate) => rate.quoteAssetId)
+					);
+					if (initialQuotes.size > 0) {
+						const rates = await trpcClient.assetRate.list.query({
+							baseAssetId: asset.id,
+						});
+						await Promise.all(
+							rates
+								.filter((rate) => initialQuotes.has(rate.quoteAssetId))
+								.map((rate) =>
+									trpcClient.assetRate.delete.mutate({ id: rate.id })
+								)
+						);
+					}
+					await trpcClient.asset.delete.mutate({ id: asset.id });
+				}),
 			message: "Asset added",
 		}
 	);
