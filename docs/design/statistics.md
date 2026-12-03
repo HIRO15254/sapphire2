@@ -4,7 +4,7 @@ This document owns the statistics domain on the current data model ([data-model.
 
 ## Filter and population
 
-The filter uses `statsFilterShape` in [`packages/db/src/schemas/stats-filter.ts`](../../packages/db/src/schemas/stats-filter.ts), shared with the saved filter presets so a preset can always be replayed as a query. It is one flat object refined with `refineStatsFilter`, not a union, so MCP clients see a single plain schema.
+The filter uses `statsFilterShape` in [`packages/db/src/schemas/stats-filter.ts`](../../packages/db/src/schemas/stats-filter.ts), shared with the saved filter presets so a preset can always be replayed as a query. It is one flat object refined with `refineStatsFilter`, not a union, so MCP clients see a single plain schema. A preset may keep ids of tags, rooms or assets deleted after it was saved; `filterPreset.list` drops them before returning it ([API](api.md#26-filterpreset)), so replaying a listed preset never fails on ownership.
 
 - **Only `status = 'settled'` entries count.** An open live entry has no final result and never enters a figure.
 - `dateFrom` / `dateTo` are inclusive `YYYY-MM-DD` strings compared with `entry.played_on` as text. The day, month, year and series axes read `played_on` too, so an entry played across UTC midnight stays on the local day the user recorded.

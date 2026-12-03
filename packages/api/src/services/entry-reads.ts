@@ -22,6 +22,7 @@ import {
 	userSetting,
 } from "@sapphire2/db/schema/ledger";
 import { room } from "@sapphire2/db/schema/room";
+import { tournamentRulePrice } from "@sapphire2/db/schema/rule";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { selectInChunks } from "../lib/batch";
@@ -29,7 +30,11 @@ import { addSafeIntegers } from "../lib/safe-integer";
 import type { CashRuleOutput } from "./cash-rules";
 import { type EntryRuleOutput, hydrateEntryRules } from "./entry-rules";
 import type { LineupMap } from "./game-lineup";
-import { ruleLineupIds, type TournamentRuleOutput } from "./tournament-rule";
+import {
+	ruleLineupIds,
+	type TournamentRuleOutput,
+	type TournamentRulePriceOutput,
+} from "./tournament-rule";
 import {
 	isPayment,
 	type MissingRate,
@@ -138,6 +143,7 @@ export type EntryOutput = EntryOutputBase &
 		| {
 				cash: null;
 				kind: "tournament";
+				linePrices: TournamentRulePriceOutput[];
 				ringGameId: null;
 				ruleVersion: TournamentRuleOutput;
 				tournament: {
@@ -449,6 +455,58 @@ function missingDetail(): never {
 	});
 }
 
+function priceMissingFromVersion(
+	line: EntryLine,
+	rule: EntryRuleOutput | undefined
+): line is EntryLine & { priceId: string } {
+	return (
+		line.priceId !== null &&
+		rule?.kind === "tournament" &&
+		!rule.ruleVersion.prices.some((price) => price.id === line.priceId)
+	);
+}
+
+async function selectLinePrices(
+	db: Database,
+	userId: string,
+	lines: EntryLine[],
+	rules: Map<string, EntryRuleOutput>
+): Promise<Map<string, TournamentRulePriceOutput>> {
+	const priceIds = [
+		...new Set(
+			lines.flatMap((line) =>
+				priceMissingFromVersion(line, rules.get(line.entryId))
+					? [line.priceId]
+					: []
+			)
+		),
+	];
+	const prices = await selectInChunks(
+		priceIds,
+		(chunk) =>
+			db
+				.select({
+					amount: tournamentRulePrice.amount,
+					assetId: tournamentRulePrice.assetId,
+					chips: tournamentRulePrice.chips,
+					fee: tournamentRulePrice.fee,
+					id: tournamentRulePrice.id,
+					kind: tournamentRulePrice.kind,
+					label: tournamentRulePrice.label,
+					ordinal: tournamentRulePrice.ordinal,
+				})
+				.from(tournamentRulePrice)
+				.where(
+					and(
+						eq(tournamentRulePrice.userId, userId),
+						inArray(tournamentRulePrice.id, chunk)
+					)
+				),
+		OWNER_SCOPED_CHUNK_EXTRA
+	);
+	return new Map(prices.map((price) => [price.id, price]));
+}
+
 export async function hydrateEntries(
 	db: Database,
 	userId: string,
@@ -505,6 +563,12 @@ export async function hydrateEntries(
 						ruleVersionId: row.tournamentRuleId ?? missingDetail(),
 					}
 		)
+	);
+	const linePrices = await selectLinePrices(
+		db,
+		userId,
+		lineRows,
+		rules.entries
 	);
 	const valuationContext = await loadValuationContext(db, userId);
 	const playsByEntry = groupBy(plays, (play) => play.entryId);
@@ -571,6 +635,13 @@ export async function hydrateEntries(
 			...base,
 			cash: null,
 			kind: "tournament",
+			linePrices: [
+				...new Set(
+					lines.flatMap((line) =>
+						priceMissingFromVersion(line, rule) ? [line.priceId] : []
+					)
+				),
+			].flatMap((priceId) => linePrices.get(priceId) ?? []),
 			ringGameId: null,
 			ruleVersion: rule.ruleVersion,
 			tournament: {

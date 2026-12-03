@@ -1,6 +1,5 @@
 export {
 	EmptyBlock,
-	FeedHeading,
 	FeedRow,
 	ListCard,
 	ListRow,

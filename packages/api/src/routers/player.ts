@@ -6,11 +6,11 @@ import { tagIdsSchema } from "@sapphire2/db/schemas/tag-ids";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, exists, inArray, not, sql } from "drizzle-orm";
 import z from "zod";
+import { CONCURRENT_CHANGE_MESSAGE } from "../concurrent-change";
 import { protectedProcedure, router } from "../index";
 import {
 	type BatchStatement,
 	insertChunks,
-	runBatch,
 	selectInChunks,
 } from "../lib/batch";
 import { memoSchema, playerNameSchema } from "../lib/master-input-schemas";
@@ -18,6 +18,7 @@ import {
 	validateEntityOwnership,
 	validateTagsOwnership,
 } from "../lib/ownership";
+import { casUpdate, runGuardedBatch } from "../lib/write-guard";
 import {
 	listPlayerHands,
 	playerHandStats,
@@ -119,7 +120,7 @@ export const playerRouter = router({
 			await validateTagsOwnership(ctx.db, playerTag, input.tagIds, userId);
 
 			const id = crypto.randomUUID();
-			await runBatch(ctx.db, [
+			await runGuardedBatch(ctx.db, [
 				ctx.db.insert(player).values({
 					id,
 					memo: input.memo ?? null,
@@ -315,14 +316,18 @@ export const playerRouter = router({
 				input.tagIds !== undefined
 			) {
 				statements.push(
-					ctx.db
-						.update(player)
-						.set({
-							...(input.name === undefined ? {} : { name: input.name }),
-							...(input.memo === undefined ? {} : { memo: input.memo }),
-							updatedAt: new Date(),
-						})
-						.where(and(eq(player.id, input.id), eq(player.userId, userId)))
+					...casUpdate(
+						ctx.db,
+						"player-update",
+						ctx.db
+							.update(player)
+							.set({
+								...(input.name === undefined ? {} : { name: input.name }),
+								...(input.memo === undefined ? {} : { memo: input.memo }),
+								updatedAt: new Date(),
+							})
+							.where(and(eq(player.id, input.id), eq(player.userId, userId)))
+					)
 				);
 			}
 
@@ -340,14 +345,17 @@ export const playerRouter = router({
 				);
 			}
 
-			await runBatch(ctx.db, statements);
+			await runGuardedBatch(ctx.db, statements);
 
 			const [updated] = await ctx.db
 				.select()
 				.from(player)
 				.where(and(eq(player.id, input.id), eq(player.userId, userId)));
 			if (!updated) {
-				throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+				throw new TRPCError({
+					code: "CONFLICT",
+					message: CONCURRENT_CHANGE_MESSAGE,
+				});
 			}
 			return withTags(ctx.db, userId, updated);
 		}),

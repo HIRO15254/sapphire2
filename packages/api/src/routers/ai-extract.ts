@@ -194,8 +194,18 @@ function missingApiKeyError(): TRPCError {
 	});
 }
 
+const EXTRACTION_DEADLINE_MS = 180_000;
+
 function createExtractionClient(apiKey: string): OpenAI {
-	return new OpenAI({ apiKey, maxRetries: 1, timeout: 180_000 });
+	return new OpenAI({
+		apiKey,
+		maxRetries: 1,
+		timeout: EXTRACTION_DEADLINE_MS,
+	});
+}
+
+function extractionDeadline(): { signal: AbortSignal } {
+	return { signal: AbortSignal.timeout(EXTRACTION_DEADLINE_MS) };
 }
 
 function createSuggestionClient(apiKey: string): OpenAI {
@@ -286,17 +296,20 @@ export const aiExtractRouter = router({
 			const appConfig = TABLE_PLAYER_SOURCE_APPS[input.sourceApp];
 
 			const response = await parseStructuredResponse(
-				client.responses.parse({
-					input: buildInput(input.sources, appConfig.prompt),
-					max_output_tokens: EXTRACTION_MAX_OUTPUT_TOKENS,
-					model: AI_MODELS.seating,
-					text: {
-						format: zodTextFormat(
-							TABLE_PLAYERS_OUTPUT_SCHEMA,
-							"extract_table_players"
-						),
+				client.responses.parse(
+					{
+						input: buildInput(input.sources, appConfig.prompt),
+						max_output_tokens: EXTRACTION_MAX_OUTPUT_TOKENS,
+						model: AI_MODELS.seating,
+						text: {
+							format: zodTextFormat(
+								TABLE_PLAYERS_OUTPUT_SCHEMA,
+								"extract_table_players"
+							),
+						},
 					},
-				})
+					extractionDeadline()
+				)
 			);
 
 			assertNotTruncated(response);
@@ -331,20 +344,23 @@ export const aiExtractRouter = router({
 			const client = createExtractionClient(ctx.openaiApiKey);
 
 			const response = await parseStructuredResponse(
-				client.responses.parse({
-					input: buildInput(
-						input.sources,
-						"上記からポーカートーナメントのデータを抽出してください。ソースに明示された値のみ返し、不明なフィールドは null にしてください。"
-					),
-					max_output_tokens: EXTRACTION_MAX_OUTPUT_TOKENS,
-					model: AI_MODELS.tournamentExtraction,
-					text: {
-						format: zodTextFormat(
-							TOURNAMENT_OUTPUT_SCHEMA,
-							"extract_tournament_data"
+				client.responses.parse(
+					{
+						input: buildInput(
+							input.sources,
+							"上記からポーカートーナメントのデータを抽出してください。ソースに明示された値のみ返し、不明なフィールドは null にしてください。"
 						),
+						max_output_tokens: EXTRACTION_MAX_OUTPUT_TOKENS,
+						model: AI_MODELS.tournamentExtraction,
+						text: {
+							format: zodTextFormat(
+								TOURNAMENT_OUTPUT_SCHEMA,
+								"extract_tournament_data"
+							),
+						},
 					},
-				})
+					extractionDeadline()
+				)
 			);
 
 			assertNotTruncated(response);

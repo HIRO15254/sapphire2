@@ -31,7 +31,6 @@ import z from "zod";
 import {
 	type BatchStatement,
 	insertChunks,
-	runBatch,
 	selectInChunks,
 } from "../lib/batch";
 import { decodeCursor, encodeCursor } from "../lib/cursor";
@@ -39,10 +38,10 @@ import { isForeignKeyConstraintError } from "../lib/db-errors";
 import { instantSchema } from "../lib/instant";
 import { validateTagsOwnership } from "../lib/ownership";
 import {
-	changedRowsGuardStatement,
+	casUpdate,
+	guardedBatch,
 	guardStatement,
 	runGuardedBatch,
-	withWriteGuardConflict,
 } from "../lib/write-guard";
 
 export const MAX_HAND_PAGE_SIZE = 50;
@@ -131,6 +130,12 @@ const handUpdateFields = {
 	tagIds: tagIdsSchema.optional(),
 	tagReviews: tagReviewsSchema.optional(),
 };
+
+export const handSetTagsInputSchema = z.object({
+	id: z.string().min(1),
+	tagIds: tagIdsSchema.optional(),
+	tagReviews: tagReviewsSchema.optional(),
+});
 
 const handActionSchema = z.object({
 	action: z.enum(HAND_ACTIONS),
@@ -225,6 +230,7 @@ export const handUpdateInputSchema = z.discriminatedUnion("detail", [
 
 export type HandAddInput = z.infer<typeof handAddInputSchema>;
 export type HandUpdateInput = z.infer<typeof handUpdateInputSchema>;
+export type HandSetTagsInput = z.infer<typeof handSetTagsInputSchema>;
 export type HandStakes = z.infer<typeof handStakesSchema>;
 
 type HandRow = typeof hand.$inferSelect;
@@ -572,41 +578,74 @@ function actionRows(userId: string, input: HandUpdateInput) {
 	}));
 }
 
-export interface HandTagLinkPlan {
-	reviewedAt: Date | null;
-	tagId: string;
+export interface HandTagChanges {
+	tagIds: string[] | undefined;
+	tagReviews: { reviewedAt: number | null; tagId: string }[];
 }
 
 export interface HandUpdatePlan {
 	selfPlayerId: string | null;
-	tagLinks: HandTagLinkPlan[] | undefined;
+	tags: HandTagChanges | undefined;
 }
 
 function tagLinkStatements(
 	db: Database,
 	userId: string,
 	handId: string,
-	tagLinks: HandTagLinkPlan[] | undefined
+	tags: HandTagChanges | undefined
 ): BatchStatement[] {
-	if (tagLinks === undefined) {
+	if (tags === undefined) {
 		return [];
 	}
-	const rows = tagLinks.map(({ tagId, reviewedAt }) => ({
-		handId,
-		reviewedAt,
-		tagId,
-		userId,
-	}));
-	const statements: BatchStatement[] = [
-		db
-			.delete(handTagLink)
-			.where(
-				and(eq(handTagLink.handId, handId), eq(handTagLink.userId, userId))
-			),
-	];
-	statements.push(
-		...insertChunks(rows, (chunk) => db.insert(handTagLink).values(chunk))
+	const owned = and(
+		eq(handTagLink.handId, handId),
+		eq(handTagLink.userId, userId)
 	);
+	const statements: BatchStatement[] = [];
+	if (tags.tagIds !== undefined) {
+		statements.push(
+			db
+				.delete(handTagLink)
+				.where(
+					and(
+						owned,
+						sql`${handTagLink.tagId} NOT IN (SELECT value FROM json_each(${JSON.stringify(tags.tagIds)}))`
+					)
+				),
+			...insertChunks(
+				tags.tagIds.map((tagId) => ({
+					handId,
+					reviewedAt: null,
+					tagId,
+					userId,
+				})),
+				(chunk) => db.insert(handTagLink).values(chunk).onConflictDoNothing()
+			)
+		);
+	}
+	if (tags.tagReviews.length > 0) {
+		const reviews = JSON.stringify(
+			tags.tagReviews.map(({ reviewedAt, tagId }) => [tagId, reviewedAt])
+		);
+		statements.push(
+			...casUpdate(
+				db,
+				"hand-tag-review",
+				db
+					.update(handTagLink)
+					.set({
+						reviewedAt: sql`(SELECT json_extract(value, '$[1]') FROM json_each(${reviews}) WHERE json_extract(value, '$[0]') = ${handTagLink.tagId})`,
+					})
+					.where(
+						and(
+							owned,
+							sql`${handTagLink.tagId} IN (SELECT json_extract(value, '$[0]') FROM json_each(${reviews}))`
+						)
+					),
+				tags.tagReviews.length
+			)
+		);
+	}
 	return statements;
 }
 
@@ -633,6 +672,23 @@ export function buildHandUpdateStatements(
 	const seats = seatRows(userId, input, plan.selfPlayerId);
 	const actions = actionRows(userId, input);
 	const statements: BatchStatement[] = [
+		...casUpdate(
+			db,
+			"hand-update",
+			db
+				.update(hand)
+				.set({
+					buttonSeat: input.buttonSeat,
+					detail: input.detail,
+					levelOrdinal: input.levelOrdinal,
+					stakes: input.stakes ? JSON.stringify(input.stakes) : null,
+					tableSize: input.tableSize,
+					variantId: input.variantId,
+					...summary,
+					updatedAt: now,
+				})
+				.where(and(eq(hand.id, input.id), eq(hand.userId, userId)))
+		),
 		db
 			.delete(handAction)
 			.where(
@@ -644,19 +700,6 @@ export function buildHandUpdateStatements(
 		db
 			.delete(handBoard)
 			.where(and(eq(handBoard.handId, input.id), eq(handBoard.userId, userId))),
-		db
-			.update(hand)
-			.set({
-				buttonSeat: input.buttonSeat,
-				detail: input.detail,
-				levelOrdinal: input.levelOrdinal,
-				stakes: input.stakes ? JSON.stringify(input.stakes) : null,
-				tableSize: input.tableSize,
-				variantId: input.variantId,
-				...summary,
-				updatedAt: now,
-			})
-			.where(and(eq(hand.id, input.id), eq(hand.userId, userId))),
 	];
 	if (boards.length > 0) {
 		statements.push(db.insert(handBoard).values(boards));
@@ -667,7 +710,7 @@ export function buildHandUpdateStatements(
 	statements.push(
 		...insertChunks(actions, (chunk) => db.insert(handAction).values(chunk))
 	);
-	statements.push(...tagLinkStatements(db, userId, input.id, plan.tagLinks));
+	statements.push(...tagLinkStatements(db, userId, input.id, plan.tags));
 	return statements;
 }
 
@@ -682,8 +725,13 @@ function buildHandDeleteStatements(
 	);
 	const shift = sql`(SELECT ${playSession.nextHandSeq} + 1 FROM ${playSession} WHERE ${playSession.id} = ${target.playSessionId})`;
 	return [
-		db.delete(hand).where(and(eq(hand.id, target.id), eq(hand.userId, userId))),
-		changedRowsGuardStatement(db, "hand-delete"),
+		...casUpdate(
+			db,
+			"hand-delete",
+			db
+				.delete(hand)
+				.where(and(eq(hand.id, target.id), eq(hand.userId, userId)))
+		),
 		db
 			.update(hand)
 			.set({ handNo: sql`${hand.handNo} + ${shift}` })
@@ -706,25 +754,23 @@ export async function addHand(
 		playerIds: [],
 		variantId: input.variantId,
 	});
-	const [, , rows] = await withWriteGuardConflict(() =>
-		db.batch([
-			guardStatement(
-				db,
-				"hand-add-active",
-				sql`EXISTS (SELECT 1 FROM ${playSession} WHERE ${playSession.id} = ${input.playSessionId} AND ${playSession.userId} = ${userId} AND ${playSession.status} = 'active')`
+	const [, , rows] = await guardedBatch(db, [
+		guardStatement(
+			db,
+			"hand-add-active",
+			sql`EXISTS (SELECT 1 FROM ${playSession} WHERE ${playSession.id} = ${input.playSessionId} AND ${playSession.userId} = ${userId} AND ${playSession.status} = 'active')`
+		),
+		db
+			.update(playSession)
+			.set({ nextHandSeq: sql`${playSession.nextHandSeq} + 1` })
+			.where(
+				and(
+					eq(playSession.id, input.playSessionId),
+					eq(playSession.userId, userId)
+				)
 			),
-			db
-				.update(playSession)
-				.set({ nextHandSeq: sql`${playSession.nextHandSeq} + 1` })
-				.where(
-					and(
-						eq(playSession.id, input.playSessionId),
-						eq(playSession.userId, userId)
-					)
-				),
-			buildHandAddStatement(db, userId, input, now),
-		])
-	);
+		buildHandAddStatement(db, userId, input, now),
+	]);
 	const [row] = rows;
 	if (!row) {
 		throw new Error("The hand insert returned no row");
@@ -745,6 +791,7 @@ export async function undoLastHand(
 			id: hand.id,
 			playSessionId: hand.playSessionId,
 			seq: hand.seq,
+			tagged: sql<number>`EXISTS (SELECT 1 FROM ${handTagLink} WHERE ${handTagLink.handId} = ${hand.id} AND ${handTagLink.userId} = ${hand.userId})`,
 		})
 		.from(hand)
 		.where(and(eq(hand.playSessionId, playSessionId), eq(hand.userId, userId)))
@@ -756,80 +803,75 @@ export async function undoLastHand(
 			message: "There is no hand to undo",
 		});
 	}
-	if (last.detail !== "count") {
+	if (last.detail !== "count" || last.tagged) {
 		throw new TRPCError({
 			code: "CONFLICT",
 			message: "The last hand has details. Delete it from the hand list",
 		});
 	}
 	try {
-		await runGuardedBatch(db, [
-			db
-				.delete(hand)
-				.where(
-					and(
-						eq(hand.id, last.id),
-						eq(hand.userId, userId),
-						eq(hand.detail, "count"),
-						sql`${hand.seq} = (SELECT MAX(h.seq) FROM hand h WHERE h.play_session_id = ${playSessionId})`,
-						sql`EXISTS (SELECT 1 FROM ${playSession} WHERE ${playSession.id} = ${playSessionId} AND ${playSession.userId} = ${userId} AND ${playSession.status} = 'active')`
+		await runGuardedBatch(
+			db,
+			casUpdate(
+				db,
+				"hand-undo",
+				db
+					.delete(hand)
+					.where(
+						and(
+							eq(hand.id, last.id),
+							eq(hand.userId, userId),
+							eq(hand.detail, "count"),
+							sql`NOT EXISTS (SELECT 1 FROM ${handTagLink} WHERE ${handTagLink.handId} = ${hand.id} AND ${handTagLink.userId} = ${userId})`,
+							sql`${hand.seq} = (SELECT MAX(h.seq) FROM hand h WHERE h.play_session_id = ${playSessionId})`,
+							sql`EXISTS (SELECT 1 FROM ${playSession} WHERE ${playSession.id} = ${playSessionId} AND ${playSession.userId} = ${userId} AND ${playSession.status} = 'active')`
+						)
 					)
-				),
-			changedRowsGuardStatement(db, "hand-undo"),
-		]);
+			)
+		);
 	} catch (error) {
 		throw linkedHandConflict(error);
 	}
 }
 
-async function planTagLinks(
+async function planTagChanges(
 	db: Database,
 	userId: string,
-	input: HandUpdateInput
-): Promise<HandTagLinkPlan[] | undefined> {
+	input: HandSetTagsInput
+): Promise<HandTagChanges | undefined> {
 	if (input.tagIds === undefined && input.tagReviews === undefined) {
 		return;
 	}
+	const tagReviews = input.tagReviews ?? [];
 	await validateTagsOwnership(
 		db,
 		handTag,
-		[
-			...(input.tagIds ?? []),
-			...(input.tagReviews ?? []).map(({ tagId }) => tagId),
-		],
+		[...(input.tagIds ?? []), ...tagReviews.map(({ tagId }) => tagId)],
 		userId
 	);
-	const current = await db
-		.select({ reviewedAt: handTagLink.reviewedAt, tagId: handTagLink.tagId })
-		.from(handTagLink)
-		.where(
-			and(eq(handTagLink.handId, input.id), eq(handTagLink.userId, userId))
-		);
-	const kept = new Map(
-		current.map(({ tagId, reviewedAt }) => [tagId, reviewedAt] as const)
-	);
-	const tagIds = input.tagIds ?? current.map(({ tagId }) => tagId);
-	const attached = new Set(tagIds);
-	const reviews = new Map<string, Date | null>();
-	for (const { tagId, reviewedAt } of input.tagReviews ?? []) {
-		if (!attached.has(tagId)) {
-			throw new TRPCError({
-				code: "BAD_REQUEST",
-				message: "A tag review must name a tag attached to the hand",
-			});
-		}
-		reviews.set(
-			tagId,
-			reviewedAt === null ? null : new Date(reviewedAt * 1000)
-		);
+	const attached =
+		input.tagIds === undefined && tagReviews.length > 0
+			? new Set(
+					(
+						await db
+							.select({ tagId: handTagLink.tagId })
+							.from(handTagLink)
+							.where(
+								and(
+									eq(handTagLink.handId, input.id),
+									eq(handTagLink.userId, userId)
+								)
+							)
+					).map(({ tagId }) => tagId)
+				)
+			: new Set(input.tagIds);
+	if (tagReviews.some(({ tagId }) => !attached.has(tagId))) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message: "A tag review must name a tag attached to the hand",
+		});
 	}
-	return tagIds.map((tagId) => {
-		const review = reviews.get(tagId);
-		return {
-			reviewedAt: review === undefined ? (kept.get(tagId) ?? null) : review,
-			tagId,
-		};
-	});
+	return { tagIds: input.tagIds, tagReviews };
 }
 
 export async function updateHand(
@@ -852,17 +894,33 @@ export async function updateHand(
 				"A summary hand's seat is Hero's, so it must name your own player",
 		});
 	}
-	const tagLinks = await planTagLinks(db, userId, input);
-	await runBatch(
+	const tags = await planTagChanges(db, userId, input);
+	await runGuardedBatch(
 		db,
-		buildHandUpdateStatements(
-			db,
-			userId,
-			input,
-			{ selfPlayerId, tagLinks },
-			now
-		)
+		buildHandUpdateStatements(db, userId, input, { selfPlayerId, tags }, now)
 	);
+	return await getHand(db, userId, input.id);
+}
+
+export async function setHandTags(
+	db: Database,
+	userId: string,
+	input: HandSetTagsInput,
+	now: Date
+): Promise<HandDetailOutput> {
+	await loadOwnedHand(db, userId, input.id);
+	const tags = await planTagChanges(db, userId, input);
+	await runGuardedBatch(db, [
+		...casUpdate(
+			db,
+			"hand-set-tags",
+			db
+				.update(hand)
+				.set({ updatedAt: now })
+				.where(and(eq(hand.id, input.id), eq(hand.userId, userId)))
+		),
+		...tagLinkStatements(db, userId, input.id, tags),
+	]);
 	return await getHand(db, userId, input.id);
 }
 

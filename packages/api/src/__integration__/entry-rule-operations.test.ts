@@ -151,6 +151,46 @@ describe("entry rule operations on D1", () => {
 		).toBe(6);
 	});
 
+	test("an override or push planned from a rule another override replaced before its write conflicts and keeps that override", async ({
+		api,
+	}) => {
+		const { ringA } = await cashSetup(api);
+		const created = await api.alice.entry.create({
+			kind: "cash",
+			playedOn: "2026-09-01",
+			ringGameId: ringA.id,
+		});
+		let concurrent = "";
+		const racedBy = (minBuyIn: number) =>
+			api.raceCaller("alice", async () => {
+				concurrent = (
+					await api.alice.entry.overrideRule({
+						id: created.id,
+						kind: "cash",
+						rule: { minBuyIn },
+					})
+				).ruleVersionId;
+			});
+
+		await expect(
+			racedBy(200).entry.overrideRule({
+				id: created.id,
+				kind: "cash",
+				rule: { tableSize: 6 },
+			})
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(
+			(await api.alice.entry.getById({ id: created.id })).ruleVersionId
+		).toBe(concurrent);
+
+		await expect(
+			racedBy(300).entry.pushRuleToMaster({ id: created.id })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		const entry = await api.alice.entry.getById({ id: created.id });
+		expect(entry.ruleVersionId).toBe(concurrent);
+		expect(entry.currentMasterRuleId).toBe(ringA.currentRuleId);
+	});
+
 	test("override, apply, push and relink repoint versions by id, and restoreRule returns ids, drift and content to the previous state", async ({
 		api,
 	}) => {

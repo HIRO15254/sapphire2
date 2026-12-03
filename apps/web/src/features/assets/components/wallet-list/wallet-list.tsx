@@ -53,7 +53,7 @@ interface ListRowProps {
 	dimmed?: boolean;
 	icon: ReactNode;
 	meta?: ReactNode;
-	onClick?: () => void;
+	onClick: () => void;
 	title: ReactNode;
 	trailing?: "chevron" | "dots";
 	value?: ReactNode;
@@ -69,36 +69,30 @@ export function ListRow({
 	value,
 }: ListRowProps) {
 	const Trailing: Icon = trailing === "dots" ? IconDots : IconChevronRight;
-	const className = cn("pr-2", dimmed && "text-muted-foreground");
-	const content = (
-		<>
-			<ItemMedia className="text-muted-foreground">{icon}</ItemMedia>
-			<ItemContent className="flex min-w-0 flex-1 flex-row items-center gap-1.5">
-				{title}
-			</ItemContent>
-			{meta === undefined ? null : (
-				<span className="text-muted-foreground text-[length:var(--m-text-footnote)]">
-					{meta}
-				</span>
-			)}
-			{value ? (
-				<span className="font-mono text-[13px] font-medium">{value}</span>
-			) : null}
-			{onClick ? (
+	return (
+		<Item asChild>
+			<button
+				className={cn("pr-2", dimmed && "text-muted-foreground")}
+				onClick={onClick}
+				type="button"
+			>
+				<ItemMedia className="text-muted-foreground">{icon}</ItemMedia>
+				<ItemContent className="flex min-w-0 flex-1 flex-row items-center gap-1.5">
+					{title}
+				</ItemContent>
+				{meta === undefined ? null : (
+					<span className="text-muted-foreground text-[length:var(--m-text-footnote)]">
+						{meta}
+					</span>
+				)}
+				{value ? (
+					<span className="font-mono text-[13px] font-medium">{value}</span>
+				) : null}
 				<ItemActions>
 					<Trailing aria-hidden />
 				</ItemActions>
-			) : null}
-		</>
-	);
-	return onClick ? (
-		<Item asChild>
-			<button className={className} onClick={onClick} type="button">
-				{content}
 			</button>
 		</Item>
-	) : (
-		<Item className={className}>{content}</Item>
 	);
 }
 
@@ -168,7 +162,7 @@ export function FeedRow({
 		</>
 	);
 	const className =
-		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 border-t px-3.5 py-[5px] text-left";
+		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 border-b px-3.5 py-[5px] text-left last:border-b-0";
 	return onClick ? (
 		<button
 			className={cn(
@@ -185,25 +179,15 @@ export function FeedRow({
 	);
 }
 
-export function FeedHeading({ children }: { children: ReactNode }) {
-	return (
-		<h3 className="border-border text-muted-foreground m-0 border-t px-3.5 pt-3.5 pb-1 text-[11px] font-semibold tracking-[var(--tracking-caps)] uppercase">
-			{children}
-		</h3>
-	);
-}
-
 export function EmptyBlock({
-	bordered = false,
 	icon,
 	title,
 }: {
-	bordered?: boolean;
 	icon: ReactNode;
 	title: string;
 }) {
 	return (
-		<div className={cn("px-3.5 py-6", bordered && "border-border border-t")}>
+		<div className="px-3.5 py-6">
 			<Empty className="p-0">
 				<EmptyHeader>
 					<EmptyMedia>{icon}</EmptyMedia>

@@ -7,9 +7,11 @@ import {
 	deleteHand,
 	getHand,
 	handAddInputSchema,
+	handSetTagsInputSchema,
 	handUpdateInputSchema,
 	listHands,
 	MAX_HAND_PAGE_SIZE,
+	setHandTags,
 	undoLastHand,
 	updateHand,
 } from "../services/hand";
@@ -49,6 +51,12 @@ export const handRouter = router({
 	list: protectedProcedure
 		.input(handListInputSchema)
 		.query(({ ctx, input }) => listHands(ctx.db, ctx.session.user.id, input)),
+
+	setTags: protectedProcedure
+		.input(handSetTagsInputSchema)
+		.mutation(({ ctx, input }) =>
+			setHandTags(ctx.db, ctx.session.user.id, input, new Date())
+		),
 
 	undoLast: protectedProcedure
 		.input(handUndoLastInputSchema)

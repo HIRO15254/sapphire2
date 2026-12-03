@@ -260,6 +260,7 @@ describe("entry API on D1", () => {
 						payments: [real("buy_in", jpy.id, 987_654)],
 					},
 				],
+				removedPlaySessionIds: [day.id],
 				title: "Changed",
 			})
 		).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
@@ -275,7 +276,7 @@ describe("entry API on D1", () => {
 		expect(await snapshot()).toEqual(before);
 	});
 
-	test("omitting a day deletes it with its hands; the entry keeps the rest", async ({
+	test("a day with hands is deleted only when removedPlaySessionIds names it; omitting it alone conflicts and writes nothing", async ({
 		api,
 	}) => {
 		const { jpy, rule } = await setup(api);
@@ -306,16 +307,30 @@ describe("entry API on D1", () => {
 			updatedAt: new Date(),
 			userId: "alice",
 		});
+		const kept = {
+			endState: "cashed_out" as const,
+			id: created.playSessions[0]?.id,
+			localDate: "2026-09-01",
+			payments: [real("buy_in", jpy.id, 300), real("cash_out", jpy.id, 50)],
+		};
+		await expect(
+			api.alice.entry.update({ id: created.id, playSessions: [kept] })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		await expect(
+			api.alice.entry.update({
+				id: created.id,
+				playSessions: [kept],
+				removedPlaySessionIds: [kept.id ?? "", dropped],
+			})
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		expect(await api.alice.entry.getById({ id: created.id })).toMatchObject({
+			handCount: 1,
+			playSessions: created.playSessions,
+		});
 		const updated = await api.alice.entry.update({
 			id: created.id,
-			playSessions: [
-				{
-					endState: "cashed_out",
-					id: created.playSessions[0]?.id,
-					localDate: "2026-09-01",
-					payments: [real("buy_in", jpy.id, 300), real("cash_out", jpy.id, 50)],
-				},
-			],
+			playSessions: [kept],
+			removedPlaySessionIds: [dropped],
 		});
 		expect(updated.playSessions).toHaveLength(1);
 		expect(updated.handCount).toBe(0);
@@ -642,12 +657,16 @@ describe("entry API on D1", () => {
 		for (const patch of [
 			{ playedOn: "2026-09-04" },
 			{ payments: [real("buy_in", jpy.id, 1)] },
+			{ removedPlaySessionIds: ["live-cash-day"] },
 			{ evDiff: 5 },
 		]) {
 			// biome-ignore lint/performance/noAwaitInLoops: Preserve sequential database operations and assertion order.
 			await expect(
 				api.alice.entry.update({ id: "live-cash", ...patch })
-			).rejects.toMatchObject({ code: "BAD_REQUEST" });
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: expect.stringContaining("come from its events"),
+			});
 		}
 	});
 

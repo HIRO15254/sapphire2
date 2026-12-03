@@ -51,6 +51,7 @@ import {
 	updateEntry,
 } from "./entry-writes";
 import { type PlayEventOutput, toPlayEventOutput } from "./play-event-output";
+import { collectUnreachableRules } from "./rule-collection";
 import type { TournamentRuleInput } from "./tournament-rule";
 
 export const DEFAULT_TIME_ZONE = "Asia/Tokyo";
@@ -177,15 +178,33 @@ function assertTerminalTime(
 	}
 }
 
-export function eventInstant(seconds: number | undefined, now: Date): Date {
+export function eventInstant(
+	seconds: number | undefined,
+	now: Date,
+	earlier: readonly { occurredAt: Date }[] = []
+): Date {
 	const current = Math.floor(now.getTime() / 1000);
-	const value = seconds ?? current;
-	if (value > current + EVENT_CLOCK_SKEW_SECONDS) {
+	if (seconds === undefined) {
+		return new Date(
+			earlier.reduce(
+				(latest, event) => Math.max(latest, event.occurredAt.getTime()),
+				current * 1000
+			)
+		);
+	}
+	if (seconds > current + EVENT_CLOCK_SKEW_SECONDS) {
 		badRequest(
 			`An event time cannot be more than ${EVENT_CLOCK_SKEW_SECONDS} seconds in the future`
 		);
 	}
-	return new Date(value * 1000);
+	return new Date(seconds * 1000);
+}
+
+export function playEvents(
+	state: EntryEventState,
+	playSessionId: string
+): EntryEventState["events"] {
+	return state.events.filter((event) => event.playSessionId === playSessionId);
 }
 
 export function zonedLocalDate(at: Date, timeZone: string | null): string {
@@ -473,7 +492,12 @@ export async function completeLiveEntry(
 ): Promise<void> {
 	const state = await loadEntryEventState(db, userId, input.id);
 	assertLiveEntry(state);
-	const occurredAt = eventInstant(input.occurredAt, now);
+	const playSessionId = resolveAppendTarget(state, undefined);
+	const occurredAt = eventInstant(
+		input.occurredAt,
+		now,
+		playEvents(state, playSessionId)
+	);
 	const allowedEndStates: readonly PlaySessionEndState[] =
 		COMPLETE_END_STATES[state.kind];
 	if (
@@ -489,7 +513,6 @@ export async function completeLiveEntry(
 		);
 	}
 	assertRoles(input.payments, COMPLETE_ROLES[state.kind], "Completing");
-	const playSessionId = resolveAppendTarget(state, undefined);
 	assertTerminalTime(state, playSessionId, occurredAt);
 	const payload = completePayload(state.kind, input);
 	const facts = await loadEntryRuleFacts(db, userId, input.id, state.kind);
@@ -520,11 +543,15 @@ export async function endLivePlay(
 ): Promise<void> {
 	const state = await loadEntryEventState(db, userId, input.id);
 	assertLiveEntry(state);
-	const occurredAt = eventInstant(input.occurredAt, now);
+	const playSessionId = resolveAppendTarget(state, undefined);
+	const occurredAt = eventInstant(
+		input.occurredAt,
+		now,
+		playEvents(state, playSessionId)
+	);
 	if (!endStatesForKind(state.kind).includes(input.endState)) {
 		badRequest(`A ${state.kind} day cannot end as ${input.endState}`);
 	}
-	const playSessionId = resolveAppendTarget(state, undefined);
 	assertTerminalTime(state, playSessionId, occurredAt);
 	await commitEntryEventChange(db, {
 		change: {
@@ -579,7 +606,7 @@ export async function startNextLivePlay(
 ): Promise<void> {
 	const state = await loadEntryEventState(db, userId, input.id);
 	assertLiveEntry(state);
-	const startedAt = eventInstant(input.startedAt, now);
+	const startedAt = eventInstant(input.startedAt, now, state.events);
 	const previous = state.playSessions.at(-1);
 	const projected = projectEntry(state.events, state).playSessions.at(-1);
 	if (!(previous && projected)) {
@@ -784,6 +811,7 @@ export async function discardLiveEntry(
 			message: "The entry can no longer be discarded",
 		});
 	}
+	await collectUnreachableRules(db, userId);
 }
 
 export async function attachProgress(

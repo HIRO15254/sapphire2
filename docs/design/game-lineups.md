@@ -47,7 +47,7 @@ Built-in structures define these blind fields and required flags (`blind1Require
 
 Big Bet has only SB and BB; there is no Straddle field. User-created structures default all three flags to false (Optional). Ante is outside this requirement.
 
-Only a labeled field may be Required (BAD_REQUEST otherwise). Rule writes reject a NULL required blind or a value in an unlabeled field using the lineup group’s stored `game_group_id`. New stake writes guard the validated group labels and required flags in the same batch; a concurrent change returns CONFLICT. Reusing an existing version does not revalidate its stakes. Clearing a label while saved stakes still contain a value in that field returns CONFLICT.
+Only a labeled field may be Required (BAD_REQUEST otherwise). Rule writes reject a NULL required blind or a value in an unlabeled field using the lineup group’s stored `game_group_id`. New stake writes guard the validated group labels and required flags in the same batch; a concurrent change returns CONFLICT. Reusing an existing version does not revalidate its stakes. Clearing a label returns CONFLICT while a stake with a value in that field belongs to a **root** version (see [Archive and deletion](#archive-and-deletion)); stakes of versions kept only as a parent or for Undo do not count.
 
 ### Fixed ante type
 
@@ -132,7 +132,7 @@ Published lineups, versions, levels, stakes and prices are immutable. Master cre
 - A lineup id reuses the immutable composition, including custom mixes with several groups of the same structure.
 - On create, omitted game inherits from the linked master or uses the user's builtin NLH when unlinked. No API manufactures an archived stand-in master.
 
-Reuse a lineup with the same signature (`game_mix_id`, ordered structures and ordered variant ids) from the request, current rule's whole structure, or linked master's whole structure. Do not globally deduplicate or garbage-collect lineups. Reuse an unchanged rule version only within the same master identity: its signature includes lineup, scalar fields, stakes, levels with inheritance and effective lineups, and prices. Saving unchanged content must not churn ids.
+Reuse a lineup with the same signature (`game_mix_id`, ordered structures and ordered variant ids) from the request, current rule's whole structure, or linked master's whole structure. Do not globally deduplicate lineups; a lineup no version or level uses any more is collected (see [Archive and deletion](#archive-and-deletion)). Reuse an unchanged rule version only within the same master identity: its signature includes lineup, scalar fields, stakes, levels with inheritance and effective lineups, and prices. Saving unchanged content must not churn ids.
 
 All referenced ids are ownership-checked with uniform FORBIDDEN, including asset, lineup, rule, level and price ids. Bulk ownership lookups are chunked, not N+1 queries. A new selection cannot introduce archived masters; reusing an existing lineup preserves archived games. A variant used by a non-archived mix cannot be archived.
 
@@ -179,4 +179,16 @@ Tools use the exact router schemas. Game inputs follow list-then-id via `game_va
 Game-master lists support archive/restore and `includeArchived`. Default lists exclude archived rows; existing rule hydration always resolves them. Labels remain unique among archived rows too. A conflicting create can guide the caller to restore. Delete returns CONFLICT when a variant, mix or group is referenced; group guards count both variants and stored lineup groups. Archived rows are not offered for new selections.
 
 A ring game or tournament referenced by an entry, by an entry's version, or through a historical price cannot be deleted; archive it instead. An unused master may be deleted: versions belong to its aggregate and cascade with their children. API guards prevent raw FK errors; the NO ACTION references remain the DB backstop. Room deletion must check referenced descendants as well. Account deletion succeeds because references use NO ACTION rather than RESTRICT.
+
+### Unreachable versions and lineups
+
+A version stays after nothing selects it, because `restoreRule` (Undo) points back to the old id. The API therefore defines reachability instead of deleting at the moment a version is left:
+
+- A **root** version is a master's current version, a version an entry keeps, or a tournament version whose price a ledger line or a `play_event` payload `priceId` names.
+- A **reachable** version is a root or an ancestor of one through `parent_rule_id` (the parent FK needs it).
+- Every other version is unreachable, and so is a lineup that no version or level uses.
+
+`collectUnreachableRules` (`packages/api/src/services/rule-collection.ts`) deletes the user's unreachable versions, with their stakes, levels and prices, and then the unused lineups. It runs before every reference check that counts versions or lineups (`asset.delete` and kind/decimals changes, `gameVariant.delete`, `gameGroup.delete`, `gameMix.delete`, `ringGame.delete`, `tournament.delete`), so a version nothing reaches never blocks one of them, and after `entry.delete` and `live.discard`, which have no Undo. `restoreRule` only repoints and collects nothing, so a version it leaves can still be restored again until one of those calls runs. Collection also removes rows left before it existed, without a migration. `asset.list` counts a price toward `isReferenced` only while its version is reachable, the same answer `asset.delete` gives. The blind-label guard counts only root versions, so an ancestor kept for its child does not lock a label.
+
+A version left within the six-second Undo window can be collected by one of those calls running in between; the Undo then fails with "Couldn't undo". An audit that requires zero unreachable rows is not possible, because versions are correctly unreachable during that window.
 

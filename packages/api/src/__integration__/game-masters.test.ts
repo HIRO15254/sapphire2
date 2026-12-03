@@ -1,4 +1,4 @@
-import { entry, playSession } from "@sapphire2/db/schema/entry";
+import { entry, entryCash, playSession } from "@sapphire2/db/schema/entry";
 import { gameGroup } from "@sapphire2/db/schema/game-group";
 import {
 	gameLineup,
@@ -8,6 +8,7 @@ import {
 import { gameMix } from "@sapphire2/db/schema/game-mix";
 import { gameVariant } from "@sapphire2/db/schema/game-variant";
 import { hand } from "@sapphire2/db/schema/hand";
+import { cashRule } from "@sapphire2/db/schema/rule";
 import { count, eq } from "drizzle-orm";
 import { describe, expect } from "vitest";
 import {
@@ -129,7 +130,7 @@ describe("game masters (real D1)", () => {
 		]);
 	});
 
-	test("seeding conflicts with a concurrent custom group create", async ({
+	test("seeding conflicts with a concurrent custom group create, which seeds the built-ins before its own group", async ({
 		api,
 	}) => {
 		const raced = api.raceCaller("alice", async () => {
@@ -139,8 +140,10 @@ describe("game masters (real D1)", () => {
 			code: "CONFLICT",
 		});
 		expect(
-			(await api.alice.gameGroup.list()).map((group) => group.label)
-		).toEqual(["Custom"]);
+			(await api.alice.gameGroup.list())
+				.map((group) => group.builtinKey ?? group.label)
+				.sort()
+		).toEqual(["Custom", "bigbet", "limit", "stud"]);
 	});
 
 	test("stake creation conflicts with a concurrent blind requirement change", async ({
@@ -175,6 +178,27 @@ describe("game masters (real D1)", () => {
 		expect(await api.alice.ringGame.listByRoom({ roomId: room.id })).toEqual(
 			[]
 		);
+	});
+
+	test("a group update conflicts with a blind field changed before its write instead of overwriting it", async ({
+		api,
+	}) => {
+		const { group } = await createDrawMasters(api);
+		const raced = api.raceCaller("alice", async () => {
+			await api.alice.gameGroup.update({
+				blind3Label: "Straddle",
+				id: group.id,
+			});
+		});
+		await expect(
+			raced.gameGroup.update({ id: group.id, label: "Draw Games" })
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "This was changed elsewhere. Reload and try again.",
+		});
+		expect(
+			(await api.alice.gameGroup.list()).find((row) => row.id === group.id)
+		).toMatchObject({ blind3Label: "Straddle", label: "Draw" });
 	});
 
 	test("an archived master leaves the default list, stays readable with includeArchived, keeps its name and blind slots, and restores", async ({
@@ -282,6 +306,27 @@ describe("game masters (real D1)", () => {
 			userId: "alice",
 			variantId: partner.id,
 		});
+		await api.db.insert(cashRule).values({
+			createdAt: NOW,
+			id: "rule",
+			lineupId: "lineup",
+			userId: "alice",
+		});
+		await api.db.insert(entry).values({
+			id: "entry",
+			kind: "cash",
+			playedOn: "2026-09-05",
+			source: "live",
+			status: "open",
+			updatedAt: NOW,
+			userId: "alice",
+		});
+		await api.db.insert(entryCash).values({
+			cashRuleId: "rule",
+			entryId: "entry",
+			kind: "cash",
+			userId: "alice",
+		});
 		await expect(
 			api.alice.gameMix.delete({ id: mix.id })
 		).rejects.toMatchObject(rejection("CONFLICT", "archive it instead"));
@@ -295,15 +340,6 @@ describe("game masters (real D1)", () => {
 			api.alice.gameVariant.delete({ id: partner.id })
 		).rejects.toMatchObject(rejection("CONFLICT", "archive it instead"));
 
-		await api.db.insert(entry).values({
-			id: "entry",
-			kind: "cash",
-			playedOn: "2026-09-05",
-			source: "live",
-			status: "open",
-			updatedAt: NOW,
-			userId: "alice",
-		});
 		await api.db.insert(playSession).values({
 			entryId: "entry",
 			id: "play",
@@ -602,6 +638,6 @@ describe("game masters (real D1)", () => {
 				.select({ id: gameGroup.id })
 				.from(gameGroup)
 				.where(eq(gameGroup.userId, "bob"))
-		).toEqual([{ id: bobGroup.id }]);
+		).toContainEqual({ id: bobGroup.id });
 	});
 });

@@ -13,12 +13,13 @@ import type { BatchStatement } from "../lib/batch";
 import { isForeignKeyConstraintError } from "../lib/db-errors";
 import { memoSchema } from "../lib/master-input-schemas";
 import { validateEntityOwnership, validateOwnedIds } from "../lib/ownership";
-import { changedRowsGuardStatement, runGuardedBatch } from "../lib/write-guard";
+import { casUpdate, runGuardedBatch } from "../lib/write-guard";
 import {
 	cashRuleInputSchema,
 	hydrateCashRules,
 	prepareCashRule,
 } from "../services/cash-rules";
+import { collectUnreachableRules } from "../services/rule-collection";
 
 const name = z.string().trim().min(1).max(100);
 export const ringGameListByRoomInputSchema = z.object({
@@ -218,6 +219,7 @@ export const ringGameRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "ringGame", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			try {
 				const deleted = await ctx.db
 					.delete(ringGame)
@@ -292,19 +294,23 @@ export const ringGameRouter = router({
 					message: "Rule version belongs to another ring game",
 				});
 			}
-			await runGuardedBatch(ctx.db, [
-				ctx.db
-					.update(ringGame)
-					.set({ currentRuleId: version.id, updatedAt: new Date() })
-					.where(
-						and(
-							eq(ringGame.id, input.id),
-							eq(ringGame.userId, userId),
-							eq(ringGame.currentRuleId, existing.currentRuleId)
+			await runGuardedBatch(
+				ctx.db,
+				casUpdate(
+					ctx.db,
+					"ring-game-restore-rule",
+					ctx.db
+						.update(ringGame)
+						.set({ currentRuleId: version.id, updatedAt: new Date() })
+						.where(
+							and(
+								eq(ringGame.id, input.id),
+								eq(ringGame.userId, userId),
+								eq(ringGame.currentRuleId, existing.currentRuleId)
+							)
 						)
-					),
-				changedRowsGuardStatement(ctx.db, "ring-game-restore-rule"),
-			]);
+				)
+			);
 			return fetchRingGame(ctx.db, userId, input.id);
 		}),
 	update: protectedProcedure
@@ -339,27 +345,30 @@ export const ringGameRouter = router({
 					? [activeReferenceGuard(ctx.db, asset, input.defaultAssetId, userId)]
 					: []),
 				...(version?.statements ?? []),
-				ctx.db
-					.update(ringGame)
-					.set({
-						updatedAt: new Date(),
-						...(input.name !== undefined && { name: input.name }),
-						...(input.memo !== undefined && { memo: input.memo }),
-						...(input.defaultAssetId !== undefined && {
-							defaultAssetId: input.defaultAssetId,
-						}),
-						...(version && { currentRuleId: version.id }),
-					})
-					.where(
-						and(
-							eq(ringGame.id, input.id),
-							eq(ringGame.userId, userId),
-							version
-								? eq(ringGame.currentRuleId, existing.currentRuleId)
-								: undefined
+				...casUpdate(
+					ctx.db,
+					"ring-game-update",
+					ctx.db
+						.update(ringGame)
+						.set({
+							updatedAt: new Date(),
+							...(input.name !== undefined && { name: input.name }),
+							...(input.memo !== undefined && { memo: input.memo }),
+							...(input.defaultAssetId !== undefined && {
+								defaultAssetId: input.defaultAssetId,
+							}),
+							...(version && { currentRuleId: version.id }),
+						})
+						.where(
+							and(
+								eq(ringGame.id, input.id),
+								eq(ringGame.userId, userId),
+								version
+									? eq(ringGame.currentRuleId, existing.currentRuleId)
+									: undefined
+							)
 						)
-					),
-				changedRowsGuardStatement(ctx.db, "ring-game-update"),
+				),
 			];
 			await runGuardedBatch(ctx.db, statements);
 			return fetchRingGame(ctx.db, userId, input.id);
