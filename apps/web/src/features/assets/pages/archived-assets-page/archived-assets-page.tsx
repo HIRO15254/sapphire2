@@ -12,7 +12,7 @@ import { Spinner } from "@/shared/components/ui/spinner";
 import { useArchivedAssetsPage } from "./use-archived-assets-page";
 
 export function ArchivedAssetsPage() {
-	const { archived, isError, isLoading, isRetrying, onRetry } =
+	const { archived, isError, isLoading, isRetrying, onOpenAsset, onRetry } =
 		useArchivedAssetsPage();
 
 	function renderBody() {
@@ -49,6 +49,7 @@ export function ArchivedAssetsPage() {
 						<ListRow
 							icon={<AssetIcon aria-hidden />}
 							key={asset.id}
+							onClick={onOpenAsset(asset)}
 							title={<span className="truncate">{asset.name}</span>}
 							value={formatBalance(asset.balance, asset)}
 						/>

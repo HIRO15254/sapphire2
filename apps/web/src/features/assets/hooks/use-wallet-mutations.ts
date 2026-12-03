@@ -38,7 +38,7 @@ export function useCreateExchange() {
 				undo(() =>
 					trpcClient.ledger.delete.mutate({ id: data.lines[0]?.id ?? "" })
 				),
-			message: "Exchange saved",
+			message: "Exchange added",
 		}
 	);
 }

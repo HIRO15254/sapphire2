@@ -10,7 +10,9 @@ Successful tRPC queries are persisted to IndexedDB (store key `sapphire2-query-c
 
 The mitigation is the persister `buster` string in [`apps/web/src/main.tsx`](../../apps/web/src/main.tsx): bumping it discards the entire persisted cache on the next load. **Invariant: any release whose server changes alter a procedure's output shape or value semantics must bump the buster in the same change.** The bump procedure is kept at the code site as the repo's **only** `NOTE(ops)` comment, because main.tsx is exactly the file a release-time editor sees.
 
-The current buster is `2026-11-data-model-v2`. TanStack's restore checks the buster before hydration and calls `removeClient()` on mismatch; the browser persistence spec seeds an old-shaped IndexedDB record and checks it is discarded on signed-in startup.
+The current buster is `2026-12-u03-assets`. TanStack's restore checks the buster before hydration and calls `removeClient()` on mismatch; the browser persistence spec seeds an old-shaped IndexedDB record and checks it is discarded on signed-in startup.
+
+The persister stores the cache as JSON, which turns an infinite query's first page param (`undefined`) into `null`. tRPC sends any page param that is not `undefined` as `cursor`, and the paginated procedures accept `cursor?: string`, so the first refetch after a reload failed with `BAD_REQUEST` and the asset history showed its load error (SA2-712). `deserializePersistedClient` ([`query-persistence.ts`](../../apps/web/src/utils/query-persistence.ts)) turns `null` page params back into `undefined` on restore; TanStack ends paging on a `null` next param, so a stored `null` can only be the first page.
 
 Not every output change needs a bump: a *gained* field whose absence fails safe can ride out the 24h window — e.g. the P&L graph's `evRecorded` flag rehydrates as absent, reads as "no recorded EV", and merely hides the EV toggle until the refetch lands (see [`statistics.md`](statistics.md)). Bump when stale data would render *wrong*, not merely *less*.
 

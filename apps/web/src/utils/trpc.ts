@@ -11,7 +11,10 @@ import { toast } from "sonner";
 import { Toast } from "@/shared/components/ui/sonner";
 import { isConcurrentChange, trpcErrorCode } from "@/shared/lib/query-failure";
 import { SESSION_QUERY_KEY } from "@/shared/lib/session";
-import { withPersistenceSuspended } from "@/utils/query-persistence";
+import {
+	deserializePersistedClient,
+	withPersistenceSuspended,
+} from "@/utils/query-persistence";
 
 function expireSessionOnUnauthorized(error: unknown): void {
 	if (trpcErrorCode(error) === "UNAUTHORIZED") {
@@ -58,6 +61,7 @@ queryClient.getMutationCache().subscribe((event) => {
 });
 
 export const persister = createAsyncStoragePersister({
+	deserialize: deserializePersistedClient,
 	key: "sapphire2-query-cache",
 	storage: {
 		getItem: (key) => get(key),
