@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { AssetFormSheet } from "@/features/assets/components/asset-form-sheet";
 import { LedgerSheet } from "@/features/assets/components/ledger-sheet";
+import { RateFormSheet } from "@/features/assets/components/rate-form-sheet";
 import { ActionSheet } from "@/shared/components/action-sheet";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { PageHeader } from "@/shared/components/page-header";
@@ -46,10 +47,13 @@ export function AssetDetailPage({ assetId, tab }: AssetDetailPageProps) {
 		isFavoritePending,
 		isLoading,
 		isMenuOpen,
+		isRateFormOpen,
 		isRetrying,
 		ledgerTarget,
+		onAddRate,
 		onAdjust,
 		onCloseLedger,
+		onCloseRateForm,
 		onDelete,
 		onDeleteFromMenu,
 		onDeleteOpenChange,
@@ -201,7 +205,7 @@ export function AssetDetailPage({ assetId, tab }: AssetDetailPageProps) {
 						<HistoryTab asset={asset} onEdit={onEditLine} />
 					</TabsContent>
 					<TabsContent value="rates">
-						<RatesTab asset={asset} />
+						<RatesTab asset={asset} onAddRate={onAddRate} />
 					</TabsContent>
 				</Tabs>
 			</main>
@@ -259,6 +263,13 @@ export function AssetDetailPage({ assetId, tab }: AssetDetailPageProps) {
 				open={isEditOpen}
 			/>
 			<LedgerSheet onClose={onCloseLedger} target={ledgerTarget} />
+			<RateFormSheet
+				baseAssetId={asset.id}
+				defaultEffective="start"
+				lockedQuoteId={null}
+				onClose={onCloseRateForm}
+				open={isRateFormOpen}
+			/>
 		</div>
 	);
 }

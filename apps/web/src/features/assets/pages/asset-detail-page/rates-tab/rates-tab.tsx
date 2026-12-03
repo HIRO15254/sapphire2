@@ -1,4 +1,4 @@
-import { IconArrowsRightLeft } from "@tabler/icons-react";
+import { IconArrowsRightLeft, IconPlus } from "@tabler/icons-react";
 import {
 	EmptyBlock,
 	FeedRow,
@@ -11,10 +11,12 @@ import { useRatesTab } from "./use-rates-tab";
 
 interface RatesTabProps {
 	asset: WalletAsset;
+	onAddRate: () => void;
 }
 
-export function RatesTab({ asset }: RatesTabProps) {
-	const { isError, isLoading, isRetrying, onRetry, rows } = useRatesTab(asset);
+export function RatesTab({ asset, onAddRate }: RatesTabProps) {
+	const { canAdd, isError, isLoading, isRetrying, onRetry, rows } =
+		useRatesTab(asset);
 
 	// biome-ignore lint/suspicious/noUnnecessaryConditions: Query state changes after the initial render.
 	if (isLoading) {
@@ -33,7 +35,7 @@ export function RatesTab({ asset }: RatesTabProps) {
 			/>
 		);
 	}
-	if (rows.length === 0) {
+	if (rows.length === 0 && !canAdd) {
 		return (
 			<EmptyBlock
 				icon={<IconArrowsRightLeft aria-hidden />}
@@ -49,10 +51,22 @@ export function RatesTab({ asset }: RatesTabProps) {
 						icon={<IconArrowsRightLeft aria-hidden />}
 						key={row.key}
 						meta={row.meta}
+						onClick={row.onOpen}
 						title={row.text}
 						titleClassName="font-mono text-[13px]"
+						trailing="chevron"
 					/>
 				))}
+				{canAdd ? (
+					<button
+						className="text-primary-text hover:layer-accent active:layer-accent-pressed flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3.5 text-left font-medium outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]"
+						onClick={onAddRate}
+						type="button"
+					>
+						<IconPlus aria-hidden className="size-4" />
+						Add rate
+					</button>
+				) : null}
 			</ListCard>
 		</div>
 	);

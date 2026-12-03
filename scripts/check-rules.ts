@@ -225,7 +225,7 @@ const FEATURE_DEPENDENCIES: Record<string, string[]> = {
 	auth: [],
 	home: [],
 	more: [],
-	settings: ["update-notes"],
+	settings: ["assets", "update-notes"],
 	"update-notes": [],
 };
 const featureHits: string[] = [];

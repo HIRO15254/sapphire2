@@ -89,6 +89,7 @@ export function AssetsPage() {
 		onNewAsset,
 		onOpenArchived,
 		onOpenAsset,
+		onOpenCategories,
 		onOpenSettings,
 		onRetry,
 	} = useAssetsPage();
@@ -171,6 +172,7 @@ export function AssetsPage() {
 						<ListRow
 							icon={<IconCategory aria-hidden />}
 							meta={categoryCount}
+							onClick={onOpenCategories}
 							title="Categories"
 						/>
 						<ListRow
