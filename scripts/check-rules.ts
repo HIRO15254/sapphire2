@@ -221,6 +221,7 @@ for (const check of CHECKS) {
 
 const FEATURE_ROOT = "apps/web/src/features";
 const FEATURE_DEPENDENCIES: Record<string, string[]> = {
+	assets: [],
 	auth: [],
 	home: [],
 	more: [],
