@@ -10,9 +10,14 @@ const mocks = vi.hoisted(() => ({
 	listAccounts: vi.fn(),
 	navigate: vi.fn(),
 	search: {} as { error?: string; linkError?: "google" | "discord" },
+	signOut: vi.fn(),
 	toastError: vi.fn(),
 	toastSuccess: vi.fn(),
 	unlinkAccount: vi.fn(),
+}));
+
+vi.mock("@/shared/hooks/use-sign-out", () => ({
+	useSignOut: () => ({ isSignOutPending: false, onSignOut: mocks.signOut }),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -50,6 +55,7 @@ describe("useLinkedAccounts", () => {
 		mocks.listAccounts.mockReset();
 		mocks.linkSocial.mockReset();
 		mocks.unlinkAccount.mockReset();
+		mocks.signOut.mockReset();
 		mocks.toastSuccess.mockReset();
 		mocks.toastError.mockReset();
 		mocks.navigate.mockReset();
@@ -189,6 +195,32 @@ describe("useLinkedAccounts", () => {
 		expect(mocks.toastError).toHaveBeenCalledWith("Couldn't unlink Google", {
 			description: AUTH_UNREACHABLE_MESSAGE,
 		});
+	});
+
+	it("offers to sign in again when the session is too old to unlink", async () => {
+		mocks.listAccounts.mockResolvedValue({
+			data: [
+				{ accountId: "a1", id: "ac1", providerId: "credential" },
+				{ accountId: "a2", id: "ac2", providerId: "google" },
+			],
+		});
+		mocks.unlinkAccount.mockResolvedValue({
+			error: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" },
+		});
+
+		const { result } = renderLinkedAccounts();
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		await act(async () => {
+			await result.current.handleUnlink("google");
+		});
+		expect(mocks.toastError).toHaveBeenCalledTimes(1);
+		const [, options] = mocks.toastError.mock.calls[0] as [
+			string,
+			{ action: { onClick: () => void }; description: string },
+		];
+		expect(options.description).not.toBe("Session is not fresh");
+		options.action.onClick();
+		expect(mocks.signOut).toHaveBeenCalledTimes(1);
 	});
 
 	it("exposes onSetPasswordOpenChange to control isSetPasswordOpen", async () => {
