@@ -1,10 +1,6 @@
 import { IconArrowsRightLeft, IconPlus, IconTrash } from "@tabler/icons-react";
 import { RateFormSheet } from "@/features/assets/components/rate-form-sheet";
-import {
-	FeedRow,
-	ListCard,
-	ListSection,
-} from "@/features/assets/components/wallet-list";
+import { FeedRow, FlatSection } from "@/features/assets/components/wallet-list";
 import { ActionSheet } from "@/shared/components/action-sheet";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { PageHeader } from "@/shared/components/page-header";
@@ -147,30 +143,27 @@ export function RatePairPage({ baseAssetId, quoteAssetId }: RatePairPageProps) {
 					</span>
 				</section>
 				{chart ? <RateChartView chart={chart} label={chartLabel} /> : null}
-				<div className="flex flex-col gap-4 px-3.5">
-					{groups.map((group) => (
-						<ListSection heading={group.label} key={group.key}>
-							<ListCard>
-								{group.rows.map((row) => (
-									<FeedRow
-										amount={row.value}
-										key={row.id}
-										meta={row.memo}
-										onClick={onOpenRate(row.rate)}
-										title={
-											<>
-												{row.title}
-												{row.current ? (
-													<Badge variant="primary">Current</Badge>
-												) : null}
-											</>
-										}
-									/>
-								))}
-							</ListCard>
-						</ListSection>
-					))}
-				</div>
+				{groups.map((group) => (
+					<FlatSection heading={group.label} key={group.key}>
+						{group.rows.map((row) => (
+							<FeedRow
+								amount={row.value}
+								flat
+								key={row.id}
+								meta={row.memo}
+								onClick={onOpenRate(row.rate)}
+								title={
+									<>
+										{row.title}
+										{row.current ? (
+											<Badge variant="primary">Current</Badge>
+										) : null}
+									</>
+								}
+							/>
+						))}
+					</FlatSection>
+				))}
 			</main>
 		);
 	}
