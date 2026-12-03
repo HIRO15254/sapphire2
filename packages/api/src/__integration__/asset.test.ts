@@ -609,6 +609,23 @@ describe("user settings on D1", () => {
 			timeZone: "Asia/Tokyo",
 		});
 	});
+
+	test("a base asset change conflicts with the asset turned into an item before its write", async ({
+		api,
+	}) => {
+		const chips = requireCreatedRow(
+			await api.alice.asset.create({ kind: "currency", name: "Chips" })
+		);
+		const raced = api.raceCaller("alice", () =>
+			api.alice.asset.update({ id: chips.id, kind: "item" })
+		);
+		await expect(
+			raced.userSetting.update({ baseAssetId: chips.id })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(await api.alice.userSetting.get()).toMatchObject({
+			baseAssetId: null,
+		});
+	});
 });
 
 describe("asset, rate and setting ownership on D1", () => {

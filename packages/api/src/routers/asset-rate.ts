@@ -19,7 +19,7 @@ import { protectedProcedure, router } from "../index";
 import { isAssetRateConflictError } from "../lib/db-errors";
 import { instantSchema } from "../lib/instant";
 import { validateEntityOwnership } from "../lib/ownership";
-import { guardStatement, withWriteGuardConflict } from "../lib/write-guard";
+import { guardedBatch, guardStatement } from "../lib/write-guard";
 
 const rateTerm = z.number().int().min(1).max(ASSET_RATE_MAX_TERM);
 
@@ -82,33 +82,31 @@ export const assetRateRouter = router({
 				});
 			}
 			try {
-				const [, , rows] = await withWriteGuardConflict(() =>
-					ctx.db.batch([
-						guardStatement(
-							ctx.db,
-							"rate_base_active",
-							sql`EXISTS (SELECT 1 FROM ${asset} WHERE ${asset.id} = ${input.baseAssetId} AND ${asset.userId} = ${userId} AND ${asset.archivedAt} IS NULL)`
-						),
-						guardStatement(
-							ctx.db,
-							"rate_quote_active",
-							sql`EXISTS (SELECT 1 FROM ${asset} WHERE ${asset.id} = ${input.quoteAssetId} AND ${asset.userId} = ${userId} AND ${asset.archivedAt} IS NULL)`
-						),
-						ctx.db
-							.insert(assetRate)
-							.values({
-								baseAssetId: input.baseAssetId,
-								effectiveFrom: new Date(input.effectiveFrom * 1000),
-								id: crypto.randomUUID(),
-								memo: input.memo ?? null,
-								quoteAssetId: input.quoteAssetId,
-								rateDen: input.rateDen,
-								rateNum: input.rateNum,
-								userId,
-							})
-							.returning(rateColumns),
-					])
-				);
+				const [, , rows] = await guardedBatch(ctx.db, [
+					guardStatement(
+						ctx.db,
+						"rate_base_active",
+						sql`EXISTS (SELECT 1 FROM ${asset} WHERE ${asset.id} = ${input.baseAssetId} AND ${asset.userId} = ${userId} AND ${asset.archivedAt} IS NULL)`
+					),
+					guardStatement(
+						ctx.db,
+						"rate_quote_active",
+						sql`EXISTS (SELECT 1 FROM ${asset} WHERE ${asset.id} = ${input.quoteAssetId} AND ${asset.userId} = ${userId} AND ${asset.archivedAt} IS NULL)`
+					),
+					ctx.db
+						.insert(assetRate)
+						.values({
+							baseAssetId: input.baseAssetId,
+							effectiveFrom: new Date(input.effectiveFrom * 1000),
+							id: crypto.randomUUID(),
+							memo: input.memo ?? null,
+							quoteAssetId: input.quoteAssetId,
+							rateDen: input.rateDen,
+							rateNum: input.rateNum,
+							userId,
+						})
+						.returning(rateColumns),
+				]);
 				const [created] = rows;
 				return created;
 			} catch (error) {

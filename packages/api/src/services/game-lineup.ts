@@ -10,7 +10,7 @@ import { gameVariant } from "@sapphire2/db/schema/game-variant";
 import { MAX_MIX_GROUPS } from "@sapphire2/db/schemas/game";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import z from "zod";
 import { activeReferencesGuard } from "../lib/active-reference-guard";
 import {
@@ -194,7 +194,8 @@ export async function findBuiltinVariantId(
 		.where(
 			and(
 				eq(gameVariant.userId, userId),
-				eq(gameVariant.builtinKey, builtinKey)
+				eq(gameVariant.builtinKey, builtinKey),
+				isNull(gameVariant.archivedAt)
 			)
 		)
 		.limit(1);

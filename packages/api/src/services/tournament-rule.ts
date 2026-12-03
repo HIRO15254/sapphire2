@@ -36,7 +36,6 @@ import {
 import {
 	assertFixedAnteTypes,
 	assertStakeBlinds,
-	type CarriedStake,
 	loadStakeStructures,
 	type PlannedStake,
 	planStakes,
@@ -424,12 +423,6 @@ function stakeTargets(lineup: Lineup) {
 	}));
 }
 
-function carriedStakes(
-	level: TournamentRuleLevelOutput | undefined
-): CarriedStake[] {
-	return level && !level.isBreak ? level.stakes : [];
-}
-
 function badRequest(message: string): TRPCError {
 	return new TRPCError({ code: "BAD_REQUEST", message });
 }
@@ -507,7 +500,7 @@ function planLevels(
 		});
 	}
 	let displayed = 0;
-	return input.map((level, index) => {
+	return input.map((level) => {
 		if (level.isBreak) {
 			if ((level.game ?? null) !== null || (level.stakes?.length ?? 0) > 0) {
 				throw badRequest("A break has no game or stakes");
@@ -529,12 +522,7 @@ function planLevels(
 			level: displayed,
 			lineup,
 			minutes: level.minutes ?? null,
-			stakes: planStakes(
-				stakeTargets(lineup),
-				level.stakes,
-				carriedStakes(current?.levels[index]),
-				structures
-			),
+			stakes: planStakes(stakeTargets(lineup), level.stakes, [], structures),
 		};
 	});
 }

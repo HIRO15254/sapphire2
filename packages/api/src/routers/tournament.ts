@@ -24,7 +24,7 @@ import {
 	validateEntityOwnership,
 	validateTagsOwnership,
 } from "../lib/ownership";
-import { changedRowsGuardStatement, runGuardedBatch } from "../lib/write-guard";
+import { casUpdate, runGuardedBatch } from "../lib/write-guard";
 import { hydrateLineups, type LineupMap } from "../services/game-lineup";
 import {
 	hydrateTournamentRules,
@@ -365,27 +365,30 @@ async function updateTournament(
 			? [activeReferenceGuard(db, asset, input.defaultAssetId, userId)]
 			: []),
 		...ruleStatements,
-		db
-			.update(tournament)
-			.set({
-				...(input.name === undefined ? {} : { name: input.name }),
-				...(input.memo === undefined ? {} : { memo: input.memo }),
-				...(input.defaultAssetId === undefined
-					? {}
-					: { defaultAssetId: input.defaultAssetId }),
-				...(input.rule === undefined ? {} : { currentRuleId }),
-				updatedAt: new Date(),
-			})
-			.where(
-				and(
-					eq(tournament.id, found.id),
-					eq(tournament.userId, userId),
-					input.rule
-						? eq(tournament.currentRuleId, found.currentRuleId)
-						: undefined
+		...casUpdate(
+			db,
+			"tournament-update",
+			db
+				.update(tournament)
+				.set({
+					...(input.name === undefined ? {} : { name: input.name }),
+					...(input.memo === undefined ? {} : { memo: input.memo }),
+					...(input.defaultAssetId === undefined
+						? {}
+						: { defaultAssetId: input.defaultAssetId }),
+					...(input.rule === undefined ? {} : { currentRuleId }),
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(tournament.id, found.id),
+						eq(tournament.userId, userId),
+						input.rule
+							? eq(tournament.currentRuleId, found.currentRuleId)
+							: undefined
+					)
 				)
-			),
-		changedRowsGuardStatement(db, "tournament-update"),
+		),
 		...tagStatements(db, found.id, userId, input.tagIds, true),
 	]);
 	return await getTournament(db, userId, found.id);
@@ -524,19 +527,23 @@ export const tournamentRouter = router({
 					message: "This rule version belongs to another tournament",
 				});
 			}
-			await runGuardedBatch(ctx.db, [
-				ctx.db
-					.update(tournament)
-					.set({ currentRuleId: input.ruleVersionId, updatedAt: new Date() })
-					.where(
-						and(
-							eq(tournament.id, input.id),
-							eq(tournament.userId, userId),
-							eq(tournament.currentRuleId, existing.currentRuleId)
+			await runGuardedBatch(
+				ctx.db,
+				casUpdate(
+					ctx.db,
+					"tournament-restore-rule",
+					ctx.db
+						.update(tournament)
+						.set({ currentRuleId: input.ruleVersionId, updatedAt: new Date() })
+						.where(
+							and(
+								eq(tournament.id, input.id),
+								eq(tournament.userId, userId),
+								eq(tournament.currentRuleId, existing.currentRuleId)
+							)
 						)
-					),
-				changedRowsGuardStatement(ctx.db, "tournament-restore-rule"),
-			]);
+				)
+			);
 			return await getTournament(ctx.db, userId, input.id);
 		}),
 

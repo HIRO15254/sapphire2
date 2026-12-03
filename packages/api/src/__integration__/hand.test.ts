@@ -622,6 +622,29 @@ describe("hand API on D1", () => {
 		]);
 	});
 
+	test("undo rejects a count hand that carries a tag, including one attached just before its write", async ({
+		api,
+	}) => {
+		await seedOwner(api.db, "alice");
+		const tag = await api.alice.handTag.create({ name: "Review" });
+		const tagged = await api.alice.hand.add({ playSessionId: "alice-play" });
+		await api.alice.hand.setTags({ id: tagged.id, tagIds: [tag.id] });
+		await expect(
+			api.alice.hand.undoLast({ playSessionId: "alice-play" })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		const latest = await api.alice.hand.add({ playSessionId: "alice-play" });
+		const raced = api.raceCaller("alice", () =>
+			api.alice.hand.setTags({ id: latest.id, tagIds: [tag.id] })
+		);
+		await expect(
+			raced.hand.undoLast({ playSessionId: "alice-play" })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(await handNumbers(api.db, "alice-play")).toEqual([
+			[1, tagged.id],
+			[2, latest.id],
+		]);
+	});
+
 	test("adding a hand rejects a session paused before the write", async ({
 		api,
 	}) => {
@@ -1258,6 +1281,64 @@ describe("hand.update on D1", () => {
 		]);
 	});
 
+	test("a save keeps a review written just before its write, and conflicts with a hand deleted before its write", async ({
+		api,
+	}) => {
+		await seedOwner(api.db, "alice");
+		const added = await countHand(api.db);
+		const first = await api.alice.handTag.create({ name: "A" });
+		const second = await api.alice.handTag.create({ name: "B" });
+		await api.alice.hand.update({ ...countBody(added), tagIds: [first.id] });
+		const reviewing = api.raceCaller("alice", () =>
+			api.alice.hand.setTags({
+				id: added,
+				tagReviews: [{ reviewedAt: NOW.getTime() / 1000, tagId: first.id }],
+			})
+		);
+		const saved = await reviewing.hand.update({
+			...countBody(added),
+			tagIds: [first.id, second.id],
+		});
+		expect(
+			saved.tags.map(({ name, reviewedAt }) => [name, reviewedAt])
+		).toEqual([
+			["A", NOW],
+			["B", null],
+		]);
+
+		const deleting = api.raceCaller("alice", () =>
+			api.alice.hand.delete({ id: added })
+		);
+		await expect(
+			deleting.hand.update(fullHand(added, 3, 4))
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(await handNumbers(api.db, "alice-play")).toEqual([]);
+	});
+
+	test("setTags changes only the tags and conflicts with a hand deleted before its write", async ({
+		api,
+	}) => {
+		await seedOwner(api.db, "alice");
+		const added = await countHand(api.db);
+		const before = await api.alice.hand.update(fullHand(added, 3, 4));
+		const tag = await api.alice.handTag.create({ name: "A" });
+		const saved = await api.alice.hand.setTags({
+			id: added,
+			tagIds: [tag.id],
+			tagReviews: [{ reviewedAt: NOW.getTime() / 1000, tagId: tag.id }],
+		});
+		expect(saved.seats).toEqual(before.seats);
+		expect(saved.actions).toEqual(before.actions);
+		expect(saved.tags).toEqual([{ id: tag.id, name: "A", reviewedAt: NOW }]);
+
+		const deleting = api.raceCaller("alice", () =>
+			api.alice.hand.delete({ id: added })
+		);
+		await expect(
+			deleting.hand.setTags({ id: added, tagIds: [] })
+		).rejects.toMatchObject({ code: "CONFLICT" });
+	});
+
 	test("a full hand at the seat, action, board and tag maxima is saved within the D1 query budget", async ({
 		api,
 	}) => {
@@ -1285,7 +1366,13 @@ describe("hand.update on D1", () => {
 			input,
 			{
 				selfPlayerId: "alice-self",
-				tagLinks: tagIds.map((tagId) => ({ reviewedAt: NOW, tagId })),
+				tags: {
+					tagIds,
+					tagReviews: tagIds.map((tagId) => ({
+						reviewedAt: NOW.getTime() / 1000,
+						tagId,
+					})),
+				},
 			},
 			NOW
 		)) {
@@ -1338,7 +1425,7 @@ describe("hand.update on D1", () => {
 			api.db,
 			"alice",
 			broken,
-			{ selfPlayerId: "alice-self", tagLinks: undefined },
+			{ selfPlayerId: "alice-self", tags: undefined },
 			NOW
 		);
 		await expect(runBatch(api.db, statements)).rejects.toThrow(

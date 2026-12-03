@@ -14,11 +14,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
 import type { BatchStatement } from "../lib/batch";
 import { validateEntityOwnership } from "../lib/ownership";
-import {
-	changedRowsGuardStatement,
-	guardStatement,
-	runGuardedBatch,
-} from "../lib/write-guard";
+import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
 import {
 	type CashRuleInput,
 	hydrateCashRules,
@@ -341,7 +337,12 @@ function linkStatements(
 					.update(entryCash)
 					.set({ cashRuleId: link.ruleVersionId, ringGameId: link.masterId })
 					.where(
-						and(eq(entryCash.entryId, target.id), eq(entryCash.userId, userId))
+						and(
+							eq(entryCash.entryId, target.id),
+							eq(entryCash.userId, userId),
+							eq(entryCash.cashRuleId, target.ruleVersionId),
+							sql`${entryCash.ringGameId} IS ${target.masterId}`
+						)
 					)
 			: db
 					.update(entryTournament)
@@ -352,16 +353,34 @@ function linkStatements(
 					.where(
 						and(
 							eq(entryTournament.entryId, target.id),
-							eq(entryTournament.userId, userId)
+							eq(entryTournament.userId, userId),
+							eq(entryTournament.tournamentRuleId, target.ruleVersionId),
+							sql`${entryTournament.tournamentId} IS ${target.masterId}`
 						)
 					);
 	return [
-		detail,
+		...casUpdate(db, "entry-rule-link", detail),
 		db
 			.update(entry)
 			.set({ updatedAt: now })
 			.where(and(eq(entry.id, target.id), eq(entry.userId, userId))),
 	];
+}
+
+function masterCurrentGuard(
+	db: Database,
+	userId: string,
+	kind: EntryKind,
+	masterId: string,
+	currentRuleId: string
+): BatchStatement {
+	const master = kind === "cash" ? ringGame : tournament;
+	return guardStatement(
+		db,
+		"master-current-rule",
+		sql`EXISTS (SELECT 1 FROM ${master} WHERE ${master.id} = ${masterId}
+			AND ${master.userId} = ${userId} AND ${master.currentRuleId} = ${currentRuleId})`
+	);
 }
 
 function masterCurrentStatement(
@@ -486,6 +505,7 @@ export async function applyMasterRule(
 	);
 	await runGuardedBatch(db, [
 		...seatGuards,
+		masterCurrentGuard(db, userId, target.kind, masterId, master.currentRuleId),
 		...linkStatements(
 			db,
 			userId,
@@ -517,16 +537,19 @@ export async function pushRuleToMaster(
 	});
 	await runGuardedBatch(db, [
 		...planned.statements,
-		masterCurrentStatement(
+		...casUpdate(
 			db,
-			userId,
-			target.kind,
-			masterId,
-			master.currentRuleId,
-			planned.ruleVersionId,
-			context.now
+			"master-rule-push",
+			masterCurrentStatement(
+				db,
+				userId,
+				target.kind,
+				masterId,
+				master.currentRuleId,
+				planned.ruleVersionId,
+				context.now
+			)
 		),
-		changedRowsGuardStatement(db, "master-rule-push"),
 		...linkStatements(
 			db,
 			userId,
@@ -554,6 +577,7 @@ export async function relinkEntry(
 		target.ruleVersionId
 	);
 	let planned: PlannedVersion;
+	const guards: BatchStatement[] = [];
 	if (destinationId === null) {
 		planned = await planVersionUnder(db, userId, target.kind, source, {
 			currentRuleId: null,
@@ -568,20 +592,39 @@ export async function relinkEntry(
 					? { ringGameId: destinationId }
 					: { tournamentId: destinationId }
 			);
+			guards.push(
+				activeReferenceGuard(
+					db,
+					target.kind === "cash" ? ringGame : tournament,
+					destinationId,
+					userId
+				)
+			);
 		}
 		const master = await loadMaster(db, userId, target.kind, destinationId);
-		planned = input.keepRule
-			? await planVersionUnder(db, userId, target.kind, source, {
-					currentRuleId: master.currentRuleId,
-					masterId: destinationId,
-				})
-			: {
-					ruleVersionId: master.currentRuleId,
-					statements: [],
-					tableSize: (
-						await loadVersion(db, userId, target.kind, master.currentRuleId)
-					).tableSize,
-				};
+		if (input.keepRule) {
+			planned = await planVersionUnder(db, userId, target.kind, source, {
+				currentRuleId: master.currentRuleId,
+				masterId: destinationId,
+			});
+		} else {
+			planned = {
+				ruleVersionId: master.currentRuleId,
+				statements: [],
+				tableSize: (
+					await loadVersion(db, userId, target.kind, master.currentRuleId)
+				).tableSize,
+			};
+			guards.push(
+				masterCurrentGuard(
+					db,
+					userId,
+					target.kind,
+					destinationId,
+					master.currentRuleId
+				)
+			);
+		}
 	}
 	const seatGuards = await assertSeatsFit(
 		db,
@@ -591,16 +634,7 @@ export async function relinkEntry(
 	);
 	await runGuardedBatch(db, [
 		...seatGuards,
-		...(destinationId !== null && destinationId !== target.masterId
-			? [
-					activeReferenceGuard(
-						db,
-						target.kind === "cash" ? ringGame : tournament,
-						destinationId,
-						userId
-					),
-				]
-			: []),
+		...guards,
 		...planned.statements,
 		...linkStatements(
 			db,
@@ -654,7 +688,9 @@ export async function restoreEntryRule(
 	await runGuardedBatch(db, [
 		...seatGuards,
 		...(masterVersion && input.masterId && master
-			? [
+			? casUpdate(
+					db,
+					"master-rule-restore",
 					masterCurrentStatement(
 						db,
 						userId,
@@ -663,9 +699,8 @@ export async function restoreEntryRule(
 						master.currentRuleId,
 						masterVersion.id,
 						context.now
-					),
-					changedRowsGuardStatement(db, "master-rule-restore"),
-				]
+					)
+				)
 			: []),
 		...linkStatements(
 			db,

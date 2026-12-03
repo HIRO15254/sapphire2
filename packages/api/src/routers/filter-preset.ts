@@ -17,11 +17,7 @@ import {
 	validateEntityOwnership,
 	validateTagsOwnership,
 } from "../lib/ownership";
-import {
-	changedRowsGuardStatement,
-	guardStatement,
-	runGuardedBatch,
-} from "../lib/write-guard";
+import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
 
 type Db = Parameters<
 	Parameters<typeof protectedProcedure.query>[0]
@@ -141,15 +137,22 @@ export const filterPresetRouter = router({
 				return found;
 			}
 
-			await runGuardedBatch(ctx.db, [
-				ctx.db
-					.update(filterPreset)
-					.set({ isDefault: false, updatedAt: new Date() })
-					.where(
-						and(eq(filterPreset.id, input.id), eq(filterPreset.userId, userId))
-					),
-				changedRowsGuardStatement(ctx.db, "filter-preset-default"),
-			]);
+			await runGuardedBatch(
+				ctx.db,
+				casUpdate(
+					ctx.db,
+					"filter-preset-default",
+					ctx.db
+						.update(filterPreset)
+						.set({ isDefault: false, updatedAt: new Date() })
+						.where(
+							and(
+								eq(filterPreset.id, input.id),
+								eq(filterPreset.userId, userId)
+							)
+						)
+				)
+			);
 
 			const [updated] = await ctx.db
 				.select()
@@ -281,13 +284,19 @@ export const filterPresetRouter = router({
 							ne(filterPreset.id, input.id)
 						)
 					),
-				ctx.db
-					.update(filterPreset)
-					.set({ isDefault: true, updatedAt: new Date() })
-					.where(
-						and(eq(filterPreset.id, input.id), eq(filterPreset.userId, userId))
-					),
-				changedRowsGuardStatement(ctx.db, "filter-preset-default"),
+				...casUpdate(
+					ctx.db,
+					"filter-preset-default",
+					ctx.db
+						.update(filterPreset)
+						.set({ isDefault: true, updatedAt: new Date() })
+						.where(
+							and(
+								eq(filterPreset.id, input.id),
+								eq(filterPreset.userId, userId)
+							)
+						)
+				),
 			]);
 
 			const [updated] = await ctx.db

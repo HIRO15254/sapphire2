@@ -2,11 +2,7 @@ import { room } from "@sapphire2/db/schema/room";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect } from "vitest";
 import { CONCURRENT_CHANGE_MESSAGE } from "../concurrent-change";
-import {
-	changedRowsGuardStatement,
-	guardStatement,
-	runGuardedBatch,
-} from "../lib/write-guard";
+import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
 import { type ApiFixture, test } from "./test-fixture";
 
 const ROOM_ID = "room-1";
@@ -58,22 +54,48 @@ describe("write guard", () => {
 		expect(await roomName(api)).toBe("After");
 	});
 
-	test("the changed-rows guard fails the batch when the guarded write matched nothing", async ({
+	test("casUpdate fails the batch when the guarded write matched nothing or another row count than expected", async ({
 		api,
 	}) => {
 		await seedRoom(api);
 		await expect(
 			runGuardedBatch(api.db, [
 				rename(api, "After"),
-				rename(api, "Ghost", "missing"),
-				changedRowsGuardStatement(api.db, "test"),
+				...casUpdate(api.db, "test", rename(api, "Ghost", "missing")),
 			])
 		).rejects.toMatchObject({ code: "CONFLICT" });
+		await expect(
+			runGuardedBatch(
+				api.db,
+				casUpdate(api.db, "test", rename(api, "After"), 2)
+			)
+		).rejects.toMatchObject({ code: "CONFLICT" });
 		expect(await roomName(api)).toBe("Before");
-		await runGuardedBatch(api.db, [
-			rename(api, "After"),
-			changedRowsGuardStatement(api.db, "test"),
-		]);
+		await runGuardedBatch(
+			api.db,
+			casUpdate(api.db, "test", rename(api, "After"))
+		);
 		expect(await roomName(api)).toBe("After");
+	});
+
+	test("a foreign-key failure inside a guarded batch rolls back as CONFLICT", async ({
+		api,
+	}) => {
+		await seedRoom(api);
+		await expect(
+			runGuardedBatch(api.db, [
+				rename(api, "After"),
+				api.db.insert(room).values({
+					id: "room-2",
+					name: "Orphan",
+					updatedAt: new Date("2026-09-05T00:00:00.000Z"),
+					userId: "deleted-user",
+				}),
+			])
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: CONCURRENT_CHANGE_MESSAGE,
+		});
+		expect(await roomName(api)).toBe("Before");
 	});
 });
