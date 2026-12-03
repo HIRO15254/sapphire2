@@ -33,6 +33,10 @@ Distinguishing "does not exist" from "owned by someone else" is an existence ora
 
 `z.string().url()` is not SSRF protection. A Worker fetching arbitrary `input.url` values can be aimed at internal hosts (SA2-170). If a feature genuinely needs remote fetch, allowlist hosts explicitly.
 
+## Paid external APIs go through `paidProcedure`
+
+A procedure that bills an external provider (OpenAI, Google Places, Google Maps fetches) is built on `paidProcedure` from [`packages/api/src/index.ts`](../../packages/api/src/index.ts), never on `protectedProcedure` or `publicProcedure`. It applies the per-user limit of the `PAID_API_RATE_LIMITER` binding before the handler runs and fails closed when the binding is absent. Why: any self-registered account could loop or batch paid calls on the owner's keys (SA2-465). `check:rules` rejects a file under `packages/api/src` that reaches a paid provider and still names `protectedProcedure` or `publicProcedure`; limits and backstops are in [`docs/design/ai-extraction.md`](../../docs/design/ai-extraction.md#paid-api-rate-limit).
+
 ## Self-check for every new/edited procedure
 
 List every id that appears in the input schema. For each one, point to the line where its ownership is validated. If you cannot, the procedure is not done.

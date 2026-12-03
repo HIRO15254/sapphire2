@@ -29,6 +29,8 @@ For every PR, including data migrations and ownership changes, read [references/
 
 In incremental mode, first read the previous round's supplied thread context and author replies. For every prior location, record fixed / not addressed / declined. A fix at one entry point does not settle another entry point sharing the same cause. Only proven fixes enter `resolved`; declined or unverified findings do not. Limit new findings to regressions introduced by fixes or important issues in the new diff.
 
+A new write procedure or writable field names its read, use and correction path, or `docs/design/` records why one is absent ([`mcp-tools.md`](../../rules/mcp-tools.md) §9). Report a missing one as a `spec` finding.
+
 ## Posting and summary
 
 The lean reference defines discovery and validation; these transport rules apply when `--post` is present:
