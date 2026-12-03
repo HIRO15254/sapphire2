@@ -32,9 +32,10 @@ jobs:
       since_sha: ${{ steps.decide.outputs.since_sha }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
-      - name: Checkout
+      - name: Checkout the base branch
         uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
@@ -54,11 +55,12 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --quiet origin dev
+          git fetch --quiet --no-tags origin "$HEAD_SHA"
           head_tree=$(git rev-parse "${HEAD_SHA}^{tree}")
           dev_tree=$(git rev-parse "origin/dev^{tree}" 2>/dev/null || echo "")
 
           state_comments=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            | jq -s -c '[.[][] | select(.body | startswith("<!-- pre-merge-review:state")) | .body]')
+            | jq -s -c '[.[][] | select(.body | startswith("<!-- pre-merge-review:state")) | {author: .user.login, body}]')
 
           last_sha=$(STATE_COMMENTS="$state_comments" bun scripts/review-gate.ts last-sha)
           changed=null
@@ -138,9 +140,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ci_state: ${{ steps.ci.outputs.state }}
-      published: ${{ steps.published.outputs.is_published }}
       claude_outcome: ${{ steps.claude_review.outcome }}
-      trailer: ${{ steps.trailer.outputs.json }}
+      has_log: ${{ steps.log.outputs.has_log }}
+      subtype: ${{ steps.log.outputs.subtype }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -206,7 +208,8 @@ jobs:
 
             Put the summary in this run's tracking comment with mcp__github_comment__update_claude_comment
             and never open a separate PR comment. The action only adds its job link to that comment; it does
-            not fill the body from your final message. Return the same summary as your final message too.
+            not fill the body from your final message. The workflow reads the round's result only from the
+            pr-review trailer block at the end of that comment. Return the same summary as your final message too.
             Every inline comment goes through the inline-comment tool.
 
             ## Linear issue
@@ -222,33 +225,64 @@ jobs:
             --disallowedTools "Task,Agent"
             --allowedTools "mcp__github_comment__update_claude_comment,mcp__github_inline_comment__create_inline_comment,Skill,TodoWrite,ReportFindings,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(rg:*),Bash(bunx vitest run:*),Bash(bunx vitest related:*),Bash(bun run check-types),Bash(bun run check:rules),Bash(bun run lint),Bash(bun x ultracite check:*)"
 
-      - name: Inspect the review result
-        id: summary
+      - name: Inspect the execution log
+        id: log
         if: ${{ !cancelled() && steps.ci.outputs.state == 'success' }}
         env:
           EXECUTION_FILE: ${{ steps.claude_review.outputs.execution_file }}
-        run: bun scripts/review-gate.ts summary
+        run: |
+          file="$EXECUTION_FILE"
+          [ -n "$file" ] && [ -f "$file" ] || file="${RUNNER_TEMP}/claude-execution-output.json"
+          if [ -f "$file" ]; then
+            subtype=$(jq -rs '[.. | objects | select(.type? == "result") | .subtype // "" | tostring] | last // ""' "$file" 2>/dev/null || true)
+            printf 'has_log=true\nsubtype=%s\n' "$(printf '%s' "$subtype" | tr -s '\r\n\t' ' ')" >> "$GITHUB_OUTPUT"
+          else
+            printf 'has_log=false\nsubtype=\n' >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Export the review trailer
-        id: trailer
-        if: ${{ !cancelled() && steps.summary.outputs.has_summary == 'true' }}
-        run: echo "json=$(jq -c . "${RUNNER_TEMP}/pr-review-trailer.json")" >> "$GITHUB_OUTPUT"
+      - name: Report a review the action skipped
+        if: steps.claude_review.outcome == 'success' && steps.log.outputs.has_log != 'true'
+        run: |
+          {
+            echo "### 自動レビューは実行されませんでした"
+            echo
+            echo "claude-code-action がレビューを開始しませんでした（このワークフローファイルが既定ブランチと異なる PR では、action 側の検証で実行が省略されます）。ラウンドは消費していません。"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Confirm the summary reached the tracking comment
-        id: published
-        if: ${{ !cancelled() && steps.ci.outputs.state == 'success' && steps.summary.outputs.has_summary == 'true' }}
+  result:
+    name: review result
+    needs: [ gate, review ]
+    if: ${{ !cancelled() && needs.review.outputs.ci_state == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      published: ${{ steps.read.outputs.published }}
+      trailer: ${{ steps.read.outputs.trailer }}
+    steps:
+      - name: Checkout the base branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Read the trailer from the reviewer's tracking comment
+        id: read
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"<!-- pre-merge-review:\") | not) | select(.body | contains(\"/actions/runs/${GITHUB_RUN_ID}\")) | .body" \
-            > "${RUNNER_TEMP}/tracking-comment.md" || true
-          TRACKING_COMMENT_FILE="${RUNNER_TEMP}/tracking-comment.md" bun scripts/review-gate.ts published
+            | jq -s '[.[][] | {author: .user.login, body}]' > "${RUNNER_TEMP}/comments.json"
+          COMMENTS_FILE="${RUNNER_TEMP}/comments.json" RUN_ID="$GITHUB_RUN_ID" bun scripts/review-gate.ts result
 
       - name: Record the round
-        if: steps.claude_review.outcome == 'success' && steps.summary.outputs.has_summary == 'true' && steps.published.outputs.is_published == 'true'
+        if: needs.review.outputs.claude_outcome == 'success' && steps.read.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -258,7 +292,7 @@ jobs:
           set -euo pipefail
           bun scripts/review-gate.ts render-state > "${RUNNER_TEMP}/review-state.md"
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- pre-merge-review:state")) | .id' | tail -n 1 || true)
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- pre-merge-review:state")) | .id' | tail -n 1 || true)
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" \
               -F "body=@${RUNNER_TEMP}/review-state.md" >/dev/null
@@ -267,57 +301,40 @@ jobs:
               -F "body=@${RUNNER_TEMP}/review-state.md" >/dev/null
           fi
           stale=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- pre-merge-review:truncated -->")) | .id' || true)
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- pre-merge-review:truncated -->")) | .id' || true)
           while read -r id; do
             [ -n "$id" ] || continue
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" >/dev/null \
               && echo "removed a stale incomplete-review notice (${id})"
           done <<< "$stale"
 
-      - name: Report a review the action skipped
-        if: steps.claude_review.outcome == 'success' && steps.summary.outputs.has_log != 'true'
-        run: |
-          {
-            echo "### 自動レビューは実行されませんでした"
-            echo
-            echo "claude-code-action がレビューを開始しませんでした（このワークフローファイルが既定ブランチと異なる PR では、action 側の検証で実行が省略されます）。ラウンドは消費していません。"
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Report an incomplete review
-        if: ${{ !cancelled() && steps.ci.outputs.state == 'success' && steps.published.outputs.is_published != 'true' && (steps.summary.outputs.has_log == 'true' || steps.claude_review.outcome == 'failure') }}
+        if: ${{ !cancelled() && steps.read.outputs.published != 'true' && (needs.review.outputs.has_log == 'true' || needs.review.outputs.claude_outcome == 'failure') }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          OUTCOME: ${{ steps.claude_review.outcome }}
-          SUBTYPE: ${{ steps.summary.outputs.subtype }}
-          HAS_SUMMARY: ${{ steps.summary.outputs.has_summary }}
+          OUTCOME: ${{ needs.review.outputs.claude_outcome }}
+          SUBTYPE: ${{ needs.review.outputs.subtype }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
           subtype="$SUBTYPE"
           printf '%s\n' "$subtype" | grep -qE '^[A-Za-z0-9_.-]*$' || subtype="invalid"
-          if [ "$HAS_SUMMARY" = "true" ]; then
-            lead="\`review\` ジョブは要約を生成しましたが、トラッキングコメントに書き込まれなかったため PR 上では読めません。"
-            detail="要約がトラッキングコメントに届きませんでした (outcome \`${OUTCOME}\`)"
+          if [ "$subtype" = "error_max_turns" ]; then
+            detail="ターン上限に達しました (error_max_turns)"
+          elif [ -n "$subtype" ]; then
+            detail="subtype \`${subtype}\` / outcome \`${OUTCOME}\`"
           else
-            lead="\`review\` ジョブが要約（verdict と指摘テーブル）を投稿せずに終了しました。"
-            if [ "$subtype" = "error_max_turns" ]; then
-              detail="ターン上限に達しました (error_max_turns)"
-            elif [ -n "$subtype" ]; then
-              detail="subtype \`${subtype}\` / outcome \`${OUTCOME}\`"
-            else
-              detail="不明 (outcome \`${OUTCOME}\`)"
-            fi
+            detail="不明 (outcome \`${OUTCOME}\`)"
           fi
-          echo "review summary did not reach the PR: outcome=${OUTCOME} has_summary=${HAS_SUMMARY} subtype=${subtype:-<none>}"
+          echo "review summary did not reach the PR: outcome=${OUTCOME} subtype=${subtype:-<none>}"
 
           {
             cat <<'EOF'
           <!-- pre-merge-review:truncated -->
           ### ⚠️ 自動レビューは完了しませんでした
-          EOF
-            printf '\n%s\n' "$lead"
-            cat <<'EOF'
+
+          `review` ジョブの要約（verdict、指摘テーブル、末尾の `pr-review` ブロック）がトラッキングコメントに見つかりませんでした。
 
           - インラインコメントが付いていても **レビューは網羅的ではありません**
           - 要約が読めないため、上のチェックリストが空でも「指摘なし」ではありません
@@ -331,7 +348,7 @@ jobs:
           } > "${RUNNER_TEMP}/review-incomplete.md"
 
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- pre-merge-review:truncated -->")) | .id' | tail -n 1 || true)
+            --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- pre-merge-review:truncated -->")) | .id' | tail -n 1 || true)
 
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" \
@@ -343,8 +360,8 @@ jobs:
 
   resolve-threads:
     name: resolve threads
-    needs: review
-    if: ${{ !cancelled() && needs.review.result == 'success' && needs.review.outputs.published == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [ review, result ]
+    if: ${{ !cancelled() && needs.review.result == 'success' && needs.result.outputs.published == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -355,7 +372,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          TRAILER: ${{ needs.review.outputs.trailer }}
+          TRAILER: ${{ needs.result.outputs.trailer }}
         run: |
           set -euo pipefail
           resolved=$(printf '%s' "$TRAILER" | jq -r '.resolved // [] | .[]')
@@ -392,8 +409,8 @@ jobs:
 
   file-findings:
     name: file findings
-    needs: review
-    if: ${{ !cancelled() && needs.review.result == 'success' && needs.review.outputs.claude_outcome == 'success' && needs.review.outputs.published == 'true' }}
+    needs: [ review, result ]
+    if: ${{ !cancelled() && needs.review.result == 'success' && needs.review.outputs.claude_outcome == 'success' && needs.result.outputs.published == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -412,7 +429,7 @@ jobs:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-          TRAILER: ${{ needs.review.outputs.trailer }}
+          TRAILER: ${{ needs.result.outputs.trailer }}
         run: |
           set -euo pipefail
           printf '%s' "$TRAILER" > "${RUNNER_TEMP}/pr-review-trailer.json"
@@ -420,7 +437,7 @@ jobs:
 
   outcome:
     name: outcome
-    needs: [ gate, review, resolve-threads ]
+    needs: [ gate, review, result, resolve-threads ]
     if: ${{ !cancelled() && needs.review.result == 'success' && needs.review.outputs.ci_state != '' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:
@@ -448,6 +465,6 @@ jobs:
           ROUND: ${{ needs.gate.outputs.round }}
           MAX_AUTO_ROUNDS: ${{ env.MAX_AUTO_ROUNDS }}
           CI_STATE: ${{ needs.review.outputs.ci_state }}
-          PUBLISHED: ${{ needs.review.outputs.published }}
-          TRAILER: ${{ needs.review.outputs.trailer }}
+          PUBLISHED: ${{ needs.result.outputs.published }}
+          TRAILER: ${{ needs.result.outputs.trailer }}
         run: bun scripts/review-outcome.ts

@@ -49,7 +49,12 @@ Return Japanese, no more than 40 lines. Important means a demonstrated user/clie
 
 Use a table with tier, scope (new / incomplete-fix / pre-existing / spec), every affected file:line, the scenario, and evidence. Scope `spec` marks an issue requirement that is missing or contradicted; its evidence quotes the requirement. Include nits and unverified questions in this table, not in prose supplements. An uncertain contract interpretation is unverified, not important. Omit harmless implementation leftovers. Empty findings is valid. Do not precede the table with a general assurance that contracts are correct. Add one issue line with met/total requirements and deferred items (or why no issue was checked), and one concise coverage line including any unverified or unchecked areas and the targeted tests actually executed with selected/pass/fail counts. Mark an interrupted or incomplete review as incomplete rather than approve.
 
-For compatibility with the PR workflow, end with:
-<!-- pr-review: {"verdict":"approve","important":0,"nit":0,"unverified":0,"resolved":[]} -->
+For compatibility with the PR workflow, end with the trailer block defined in SKILL.md:
+
+````text
+```pr-review
+{"verdict":"approve","important":0,"nit":0,"unverified":0,"resolved":[]}
+```
+````
 
 Use changes-requested only for established important issues. In incremental mode, resolve a previous finding only when its recorded path is fixed; rejected or unverified findings are not marked resolved. No posting in evaluation runs.
