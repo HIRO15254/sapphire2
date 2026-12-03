@@ -95,7 +95,7 @@ The [delegated run](delegated-run.md) is driven by an Orca bot of the owner. A b
   The rules are docs/design/delegated-run.md and AGENTS.md on origin/dev. Read both at the start of every cycle and follow the files, not your memory of them.
   The state is the Linear document "v4 自律運用の状況" (project UI v3). Keep the queue and its progress there, not in MEMORY.md.
   You coordinate and never write code: each item is implemented by a worker agent in its own Orca workspace.
-  Never merge a pull request, never mark a draft ready, never release, and never touch an issue assigned to the owner.
+  Never merge a pull request, never mark a draft ready, never release, and never start an issue assigned to the owner as an item.
   Write to the owner only when the run stops, when a stage ends, and once a week.
   ```
 

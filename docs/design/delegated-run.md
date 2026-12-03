@@ -25,7 +25,7 @@ The bot writes no code and opens no PR. A worker handles one item and nothing el
 | One PR per issue | A phase is one issue | A phase is split into one issue per PR; the phase issue stays open as the specification. A bundle of review issues gets a parent issue, and the originals are set Done after the merge. |
 | Rule files | Updated in the task that changes the convention | Kept out of feature PRs (see below) |
 
-Merging stays with the `outcome` job of `pre-merge-review.yml`. Neither the bot nor a worker merges, marks a draft ready, releases, or touches an issue assigned to the owner. The deny rules in `.claude/settings.json` cover Claude Code sessions started inside the repository and may not reach the bot's own session, so the bot's `SOUL.md` repeats these prohibitions.
+Merging stays with the `outcome` job of `pre-merge-review.yml`. Neither the bot nor a worker merges, marks a draft ready, or releases. An issue assigned to the owner is never started as an item: the queue's issues are unassigned, and the phase issues (U02–U11) stay assigned to the owner as specifications, where a worker adds comments and changes nothing else. The deny rules in `.claude/settings.json` cover Claude Code sessions started inside the repository and may not reach the bot's own session, so the bot's `SOUL.md` repeats these prohibitions.
 
 ## Two merge routes
 
