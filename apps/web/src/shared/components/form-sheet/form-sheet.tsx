@@ -10,23 +10,27 @@ import {
 import { IconButton } from "@/shared/components/ui/icon-button";
 import { useFormSheet } from "./use-form-sheet";
 
-interface FormSheetProps {
+type FormSheetConfirm =
+	| { formId: string; onConfirm?: never }
+	| { formId?: never; onConfirm: () => void };
+
+type FormSheetProps = FormSheetConfirm & {
 	children: ReactNode;
 	className?: string;
 	confirmLabel?: string;
-	formId: string;
 	isLoading: boolean;
 	isSaveDisabled?: boolean;
 	onOpenChange: (open: boolean) => void;
 	open: boolean;
 	title: string;
-}
+};
 
 export function FormSheet({
 	children,
 	className,
 	confirmLabel = "Save",
 	formId,
+	onConfirm,
 	isLoading,
 	isSaveDisabled = false,
 	onOpenChange,
@@ -54,8 +58,9 @@ export function FormSheet({
 						disabled={isLoading || isSaveDisabled}
 						form={formId}
 						label={confirmLabel}
+						onClick={onConfirm}
 						size="xl"
-						type="submit"
+						type={onConfirm ? "button" : "submit"}
 					>
 						{isLoading ? (
 							<IconLoader2 aria-hidden className="animate-spin" />
