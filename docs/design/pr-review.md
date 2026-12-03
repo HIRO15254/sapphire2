@@ -14,7 +14,7 @@ The author-side rules are in [`AGENTS.md`](../../AGENTS.md); historical review-l
 2. draft → skip.
 3. `release/*` whose `HEAD^{tree}` equals `origin/dev^{tree}` → skip. A release branch with a hotfix on top has a different tree and is reviewed normally.
 4. head sha already reviewed → skip (covers `reopened` / `ready_for_review` after a review).
-5. automatic round count ≥ `MAX_AUTO_ROUNDS` (2) → skip; the state comment tells the author to use the label.
+5. automatic round count ≥ `MAX_AUTO_ROUNDS` (4) → skip; the state comment tells the author to use the label.
 6. no state → full round 1.
 7. push touching only `*.md` files → skip (docs-only pushes produced only wording rounds).
 8. otherwise incremental round N+1 from the last reviewed sha.
@@ -40,7 +40,7 @@ The `outcome` job of `pre-merge-review.yml` runs after `review`, from the base b
 **Auto-merge** happens only when every condition holds, and merges with `merge_method: merge` guarded by the reviewed head sha, then dispatches `dev-deploy.yml` (a `GITHUB_TOKEN` merge does not trigger the `push` event) and sets Done:
 
 - the issue is found from the branch name (`feature/sa2-NNN`; a title naming another `SA2-` id rejects it) and, read from the Linear API, carries exactly one `level` label, `auto-merge`, and is not closed. The PR's own labels are never read.
-- same-repo PR, not draft, base `dev`; the approve came from an automatic round (not the `re-review` label, round ≤ 2) with zero `unverified` findings; the reviewed sha is still the PR head; no unresolved review thread (any author, so a nit the reviewer posted inline also sends the PR to a human).
+- same-repo PR, not draft, base `dev`; the approve came from an automatic round (not the `re-review` label, round ≤ 4) with zero `unverified` findings; the reviewed sha is still the PR head; no unresolved review thread (any author, so a nit the reviewer posted inline also sends the PR to a human).
 - no changed file (or rename source) matches `packages/db/src/migrations/**`, `packages/auth/**`, `apps/server/wrangler.toml`, `.github/**`, `.claude/**`, `AGENTS.md`, `CLAUDE.md`, `.gemini/**`, `.husky/**` or `scripts/review-*.ts`, which hold migrations, auth, deploy config, agent instructions or the gate itself.
 
 A blocked auto-merge still moves the issue to Ready to Merge and leaves a Linear comment with the reasons. The residual risk is that the issue lookup trusts the branch name: an agent could name its branch after another issue that has `auto-merge`, which the title check and the closed-state check only narrow. This guards against mistakes, not against an agent with push access that edits workflows.

@@ -12,7 +12,7 @@ permissions:
   id-token: write
 
 env:
-  MAX_AUTO_ROUNDS: "2"
+  MAX_AUTO_ROUNDS: "4"
   RE_REVIEW_LABEL: re-review
   CI_CHECK_NAME: ci
   CI_WAIT_MINUTES: "30"
