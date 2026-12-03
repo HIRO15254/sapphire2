@@ -34,9 +34,13 @@ vi.mock("@/shared/hooks/use-pwa-update", () => ({
 vi.mock(
 	"@/shared/components/authenticated-shell/use-authenticated-shell",
 	() => ({
-		useAuthenticatedShell: () => ({ isDesktop: false }),
+		useAuthenticatedShell: () => ({ isDesktop: false, showNav: true }),
 	})
 );
+
+vi.mock("@/features/live/components/live-mini-bar", () => ({
+	LiveMiniBar: () => null,
+}));
 
 vi.mock("@/shared/components/authenticated-shell/mobile-nav", () => ({
 	MobileNav: () => <div>Mobile Nav</div>,

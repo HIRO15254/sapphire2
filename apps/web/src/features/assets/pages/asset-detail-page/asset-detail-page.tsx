@@ -145,7 +145,7 @@ export function AssetDetailPage({ assetId, tab }: AssetDetailPageProps) {
 					<span className="text-muted-foreground flex items-center gap-1.5 text-[length:var(--m-text-footnote)]">
 						Balance · {asset.kind === "item" ? "Item" : "Currency"}
 						{isArchived ? (
-							<Badge variant="secondary">
+							<Badge variant="neutral">
 								<IconArchive aria-hidden />
 								Archived
 							</Badge>

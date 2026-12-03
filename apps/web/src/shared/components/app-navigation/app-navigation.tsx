@@ -52,7 +52,10 @@ export function isActive(
 			(path) => currentPath === path || currentPath.startsWith(`${path}/`)
 		);
 	}
-	if (itemPath === "/" || exact) {
+	if (itemPath === "/") {
+		return currentPath === "/" || currentPath.startsWith("/live/");
+	}
+	if (exact) {
 		return currentPath === itemPath;
 	}
 	return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);

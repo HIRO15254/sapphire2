@@ -35,17 +35,19 @@ The lean reference defines discovery and validation; these transport rules apply
 
 - Post only established important findings inline with `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`. Include every affected location, a concrete scenario, the harmful result and actual evidence. Use `**[important]**` first; distinguish incomplete fixes from new regressions in the body.
 - Put nits, pre-existing issues and unverified questions in the summary only. Never pass an unverified claim to a tool as `confirmed: true`. Do not duplicate an existing thread.
-- Write the summary into this run's tracking comment with `mcp__github_comment__update_claude_comment`, and never open a separate PR comment. The action only adds its job link to that comment; it does not fill the body from your final message, so a summary left in the transcript alone reaches nobody and the workflow discards the round. Return the same summary as your final message as well — the workflow reads `resolved` from there.
-- Return Japanese in at most 40 lines, opening with the heading `### レビュー結果（round <n>/<max>）`: verdict, one findings table, previous-round status when applicable, one issue line (`Issue: SA2-<n> — <met>/<total> met`, the deferred count, or why no issue was checked), and one coverage line with executed tests. Empty findings is valid. Do not list harmless leftovers or refuted candidates. The workflow checks the tracking comment for that heading before spending a round.
+- Write the summary into this run's tracking comment with `mcp__github_comment__update_claude_comment`, and never open a separate PR comment. The action only adds its job link to that comment; it does not fill the body from your final message. The workflow reads the round's result only from the trailer at the end of that comment, so a summary left in the transcript alone, or one without the trailer, discards the round. Return the same summary as your final message as well.
+- Return Japanese in at most 40 lines, opening with the heading `### レビュー結果（round <n>/<max>）`: verdict, one findings table, previous-round status when applicable, one issue line (`Issue: SA2-<n> — <met>/<total> met`, the deferred count, or why no issue was checked), and one coverage line with executed tests. Empty findings is valid. Do not list harmless leftovers or refuted candidates.
 - An interrupted or unfinished review must be visibly marked incomplete. Absence of a finding is not evidence of completion.
 
 Pre-existing findings that are established (a reachable path and a concrete harm, as for any finding) also go into the trailer's `preExisting` list, at most three, each `{"file","line","title","evidence","type"}` with `type` `bug` or `improvement` and `evidence` a command or executed result; the workflow files them to Linear Triage after the round. Leave the list out when there are none. A trailer is one line.
 
-End with the existing machine-readable trailer; keep `resolved` as original `path:line` strings for workflow compatibility:
+End with the machine-readable trailer: a fenced block with the info string `pr-review` holding the JSON on one line. The action strips HTML comments from the tracking comment, so the trailer stays visible. Keep `resolved` as original `path:line` strings for workflow compatibility:
 
-```text
-<!-- pr-review: {"verdict":"approve","important":0,"nit":0,"unverified":0,"resolved":[],"preExisting":[]} -->
+````text
+```pr-review
+{"verdict":"approve","important":0,"nit":0,"unverified":0,"resolved":[],"preExisting":[]}
 ```
+````
 
 Use `changes-requested` only for established important findings. When `--round` is at least `--max` and findings remain, add before the trailer: 次の自動レビューはありません。必要なら `re-review` ラベルで要求してください。
 
