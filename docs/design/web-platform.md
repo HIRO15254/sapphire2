@@ -135,7 +135,7 @@ Formatter imperatives are mandated by [`.claude/rules/datetime-and-numbers.md`](
 
 ## Update-notes auto-open
 
-The update-notes sheet auto-opens when a latest release exists and the loaded full viewed set does not contain it ([`should-auto-open-update-notes.ts`](../../apps/web/src/features/update-notes/utils/should-auto-open-update-notes.ts)); an unresolved viewed set does not trigger it. An empty viewed set counts as unseen, so a new account also gets the sheet on its first load; that is a product rule, not an accident (SA2-589 kept it).
+The update-notes sheet auto-opens when a latest release exists and the loaded full viewed set does not contain it ([`should-auto-open-update-notes.ts`](../../apps/web/src/features/update-notes/utils/should-auto-open-update-notes.ts)); an unresolved viewed set does not trigger it. `C-UPDATE-NOTES-AUTO-OPEN` Auto-open records the latest release as viewed so the sheet surfaces once per release.
 
 - **Viewed means shown.** A release is recorded as viewed when the user expands it, or when auto-open shows it: auto-open opens the sheet with the latest release already expanded and then records it, so the sheet surfaces once per release ([`use-update-notes-sheet.tsx`](../../apps/web/src/features/update-notes/components/update-notes-sheet/use-update-notes-sheet.tsx)).
 - **New is fixed when the sheet opens.** The sheet takes the viewed set at the moment it opens and badges every release outside it as New, so the release that triggered auto-open carries the badge even though opening it records it. Expanding a release records it but keeps its badge until the sheet is opened again.
