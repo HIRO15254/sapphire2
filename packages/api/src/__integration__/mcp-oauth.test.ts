@@ -455,4 +455,23 @@ describe("MCP OAuth authorization server", () => {
 			).toEqual([]);
 		}
 	);
+
+	test("a signed-in user cannot create a client outside registration and its limits", async ({
+		api,
+	}) => {
+		const request = createWorkerClient(api.d1);
+		const jar = await signUp(request, "client-admin@example.test");
+		const response = await request("/api/auth/oauth2/create-client", {
+			...jsonPost({
+				client_name: "Planted",
+				redirect_uris: ["https://planted.example/cb"],
+				token_endpoint_auth_method: "none",
+			}),
+			jar,
+		});
+		expect(response.status).toBe(404);
+		expect(
+			(await api.d1.prepare("SELECT id FROM oauth_client").all()).results
+		).toEqual([]);
+	});
 });
