@@ -674,6 +674,32 @@ describe("live API on D1", () => {
 		).toMatchObject({ code: "PRECONDITION_FAILED" });
 	});
 
+	test("a defaulted event time never lands before an explicit time written ahead of the server clock", async ({
+		api,
+	}) => {
+		const { jpy, rule } = await setup(api);
+		const ahead = nowSeconds() + 50;
+		const started = await api.alice.live.create({
+			kind: "cash",
+			payments: [real("buy_in", jpy.id, 100)],
+			rule,
+			startedAt: ahead,
+		});
+		await api.alice.tablePlayer.addTemporary({ entryId: started.id });
+		const memo = await api.alice.playEvent.create({
+			entryId: started.id,
+			eventType: "memo",
+			payload: { text: "Seated" },
+		});
+		const completed = await api.alice.live.complete({
+			endState: "cashed_out",
+			id: started.id,
+			payments: [real("cash_out", jpy.id, 100)],
+		});
+		expect(memo.occurredAt).toEqual(new Date(ahead * 1000));
+		expect(completed.playSessions[0]?.endedAt).toEqual(new Date(ahead * 1000));
+	});
+
 	test("another user's entry, event, player, tag, price, room and asset are FORBIDDEN without writes", async ({
 		api,
 	}) => {
@@ -1425,6 +1451,39 @@ describe("live multi-day API on D1", () => {
 		expect((await api.alice.hand.list({ playSessionId })).items).toHaveLength(
 			1
 		);
+	});
+
+	test("undoing a next day conflicts with an event added to that day before its batch", async ({
+		api,
+	}) => {
+		const { jpy } = await setup(api);
+		const started = await api.alice.live.create({
+			kind: "tournament",
+			payments: [real("buy_in", jpy.id, 1000)],
+		});
+		await api.alice.live.complete({
+			beforeDeadline: true,
+			endState: "busted",
+			id: started.id,
+			payments: [],
+		});
+		await api.alice.live.startNextPlay({
+			id: started.id,
+			payments: [real("reentry", jpy.id, 1000)],
+		});
+		const raced = api.raceCaller("alice", () =>
+			api.alice.playEvent.create({
+				entryId: started.id,
+				eventType: "memo",
+				payload: { text: "Late note" },
+			})
+		);
+		expect(
+			await failure(raced.live.undoStartNextPlay({ id: started.id }))
+		).toMatchObject({ code: "CONFLICT" });
+		expect(
+			(await api.alice.live.getById({ id: started.id })).playSessions
+		).toHaveLength(2);
 	});
 
 	test("concurrent next-day starts and an undo against another live play leave one unfinished play", async ({

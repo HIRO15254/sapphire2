@@ -37,6 +37,7 @@ import {
 	entryKeptReferences,
 	eventInstant,
 	loadEntryRuleFacts,
+	playEvents,
 } from "./live-entry";
 import { type PlayEventOutput, toPlayEventOutput } from "./play-event-output";
 
@@ -301,13 +302,18 @@ export async function createPlayEvent(
 	if (!playEventPayloadSchema(state.kind, input.eventType)) {
 		badRequest(`A ${state.kind} entry has no ${input.eventType} event`);
 	}
-	const occurredAt = eventInstant(input.occurredAt, now);
+	const playSessionId = resolveAppendTarget(state, input.playSessionId);
+	const occurredAt = eventInstant(
+		input.occurredAt,
+		now,
+		playEvents(state, playSessionId)
+	);
 	const payload = await resolvePayload(
 		db,
 		userId,
 		input.entryId,
 		state,
-		resolveAppendTarget(state, input.playSessionId),
+		playSessionId,
 		input
 	);
 	const { eventIds } = await commitEntryEventChange(db, {

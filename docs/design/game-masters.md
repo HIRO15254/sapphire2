@@ -50,7 +50,7 @@ Hard deletes use a single `DELETE` with `NOT EXISTS` reference guards and return
 
 [`packages/api/src/services/seed-game-data.ts`](../../packages/api/src/services/seed-game-data.ts) seeds the built-in game groups + variants + named mixes for a user. Each seeded mix's ordered `game_mix_variant` rows reference **this user's** freshly seeded variant ids — `DEFAULT_GAME_MIXES.variantKeys` map to `DEFAULT_GAME_VARIANTS` keys purely as seed-time lookups; the keys themselves are never persisted as memberships.
 
-**Idempotency guard**: if the user owns any group, variant or mix row, including archived rows, the seed is a no-op. Archiving or deleting builtins therefore never causes them to be re-seeded.
+**Idempotency guard**: if the user owns any group, variant or mix row, including archived rows, the seed is a no-op. Archiving builtins therefore never causes them to be re-seeded, and neither does deleting some of them; deleting every group, variant and mix leaves nothing to tell a seeded user from a new one, so the next lazy seed re-creates the builtins. A persisted seeded marker that removes this case is tracked in SA2-740. `gameGroup.create` runs the seed before inserting a custom group, so the first custom group never suppresses the builtins.
 
 **Call sites**:
 

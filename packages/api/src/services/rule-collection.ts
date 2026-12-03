@@ -2,7 +2,7 @@ import type { Database } from "@sapphire2/db";
 import { gameLineup } from "@sapphire2/db/schema/game-lineup";
 import { cashRule, tournamentRule } from "@sapphire2/db/schema/rule";
 import { and, eq, type SQL, sql } from "drizzle-orm";
-import { runBatch } from "../lib/batch";
+import { runGuardedBatch } from "../lib/write-guard";
 
 export function cashRuleRootIds(userId: string): SQL {
 	return sql`SELECT rg.current_rule_id FROM ring_game rg WHERE rg.user_id = ${userId}
@@ -34,7 +34,7 @@ export async function collectUnreachableRules(
 	db: Database,
 	userId: string
 ): Promise<void> {
-	await runBatch(db, [
+	await runGuardedBatch(db, [
 		db
 			.delete(cashRule)
 			.where(

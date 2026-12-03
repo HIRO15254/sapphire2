@@ -21,6 +21,7 @@ import {
 	playSession,
 } from "@sapphire2/db/schema/entry";
 import { entryTag, entryTagLink } from "@sapphire2/db/schema/entry-tag";
+import { hand } from "@sapphire2/db/schema/hand";
 import { ledgerLine } from "@sapphire2/db/schema/ledger";
 import { ringGame } from "@sapphire2/db/schema/ring-game";
 import { room } from "@sapphire2/db/schema/room";
@@ -94,6 +95,7 @@ interface ManualMoneyInput {
 	payments?: ManualPaymentInput[];
 	playedOn?: string;
 	playSessions?: ManualPlayInput[];
+	removedPlaySessionIds?: string[];
 }
 
 export type EntryCreateInput = EntryMetadataInput &
@@ -774,6 +776,7 @@ async function loadStoredEntry(
 const LIVE_DERIVED_FIELDS = [
 	"playedOn",
 	"playSessions",
+	"removedPlaySessionIds",
 	"payments",
 	"evDiff",
 	"placement",
@@ -882,6 +885,9 @@ async function manualMoneyStatements(
 	now: Date
 ): Promise<BatchStatement[]> {
 	if (input.playSessions === undefined && input.payments === undefined) {
+		if (input.removedPlaySessionIds !== undefined) {
+			badRequest("removedPlaySessionIds needs playSessions");
+		}
 		await validateUnchangedDays(db, userId, input);
 		return [];
 	}
@@ -947,6 +953,8 @@ async function manualMoneyStatements(
 	const keptIds = new Set(
 		plan.filter((row) => row.existing).map((row) => row.id)
 	);
+	const removedIds = [...storedIds].filter((id) => !keptIds.has(id));
+	await assertRemovedDays(db, userId, removedIds, input.removedPlaySessionIds);
 	const owned = and(
 		eq(playSession.entryId, input.id),
 		eq(playSession.userId, userId)
@@ -962,12 +970,7 @@ async function manualMoneyStatements(
 					isNull(ledgerLine.sourceEventId)
 				)
 			),
-		...dayDeleteStatements(
-			db,
-			input.id,
-			userId,
-			[...storedIds].filter((id) => !keptIds.has(id))
-		),
+		...dayDeleteStatements(db, input.id, userId, removedIds),
 		...(keptIds.size > 0
 			? [
 					db
@@ -1002,6 +1005,41 @@ async function manualMoneyStatements(
 			db.insert(ledgerLine).values(chunk)
 		),
 	];
+}
+
+async function assertRemovedDays(
+	db: Database,
+	userId: string,
+	removedIds: string[],
+	acknowledged: string[] | undefined
+): Promise<void> {
+	const removed = new Set(removedIds);
+	if (acknowledged?.some((id) => !removed.has(id))) {
+		badRequest(
+			"removedPlaySessionIds may only name stored days left out of playSessions"
+		);
+	}
+	const unacknowledged = removedIds.filter((id) => !acknowledged?.includes(id));
+	if (unacknowledged.length === 0) {
+		return;
+	}
+	const [withHands] = await db
+		.select({ id: hand.id })
+		.from(hand)
+		.where(
+			and(
+				eq(hand.userId, userId),
+				sql`${hand.playSessionId} IN (SELECT value FROM json_each(${JSON.stringify(unacknowledged)}))`
+			)
+		)
+		.limit(1);
+	if (withHands) {
+		throw new TRPCError({
+			code: "CONFLICT",
+			message:
+				"A day left out of playSessions has hands; send its id to keep it, or list it in removedPlaySessionIds to delete it with its hands",
+		});
+	}
 }
 
 function detailStatement(

@@ -1,12 +1,15 @@
 import {
 	IconArchive,
+	IconArrowsExchange,
 	IconCategory,
 	IconPlus,
+	IconPlusMinus,
 	IconScale,
 	IconStarFilled,
 	IconWallet,
 } from "@tabler/icons-react";
 import { AssetFormSheet } from "@/features/assets/components/asset-form-sheet";
+import { LedgerSheet } from "@/features/assets/components/ledger-sheet";
 import {
 	EmptyBlock,
 	ListCard,
@@ -27,9 +30,11 @@ import { useAssetsPage } from "./use-assets-page";
 function AssetRows({
 	assets,
 	baseAssetId,
+	onOpen,
 }: {
 	assets: WalletAsset[];
 	baseAssetId: string | null;
+	onOpen: (asset: WalletAsset) => () => void;
 }) {
 	return (
 		<ListCard>
@@ -39,6 +44,7 @@ function AssetRows({
 					<ListRow
 						icon={<AssetIcon aria-hidden />}
 						key={asset.id}
+						onClick={onOpen(asset)}
 						title={
 							<>
 								<span className="truncate">{asset.name}</span>
@@ -75,9 +81,15 @@ export function AssetsPage() {
 		isLoading,
 		isRetrying,
 		items,
+		ledgerTarget,
+		onAdjust,
 		onAssetFormOpenChange,
+		onCloseLedger,
+		onExchange,
 		onNewAsset,
 		onOpenArchived,
+		onOpenAsset,
+		onOpenCategories,
 		onOpenSettings,
 		onRetry,
 	} = useAssetsPage();
@@ -102,7 +114,28 @@ export function AssetsPage() {
 		}
 		return (
 			<>
-				{hasAssets ? null : (
+				{hasAssets ? (
+					<div className="grid grid-cols-2 gap-2">
+						<Button
+							onClick={onAdjust}
+							size="xl"
+							type="button"
+							variant="outline"
+						>
+							<IconPlusMinus aria-hidden />
+							Adjust
+						</Button>
+						<Button
+							onClick={onExchange}
+							size="xl"
+							type="button"
+							variant="outline"
+						>
+							<IconArrowsExchange aria-hidden />
+							Exchange
+						</Button>
+					</div>
+				) : (
 					<div className="flex flex-col items-center gap-1 pt-8 pb-2">
 						<EmptyBlock
 							icon={<IconWallet aria-hidden />}
@@ -116,12 +149,16 @@ export function AssetsPage() {
 				)}
 				{currencies.length > 0 ? (
 					<ListSection heading="Currencies">
-						<AssetRows assets={currencies} baseAssetId={baseAssetId} />
+						<AssetRows
+							assets={currencies}
+							baseAssetId={baseAssetId}
+							onOpen={onOpenAsset}
+						/>
 					</ListSection>
 				) : null}
 				{items.length > 0 ? (
 					<ListSection heading="Items">
-						<AssetRows assets={items} baseAssetId={null} />
+						<AssetRows assets={items} baseAssetId={null} onOpen={onOpenAsset} />
 					</ListSection>
 				) : null}
 				<ListSection heading="Setup">
@@ -135,6 +172,7 @@ export function AssetsPage() {
 						<ListRow
 							icon={<IconCategory aria-hidden />}
 							meta={categoryCount}
+							onClick={onOpenCategories}
 							title="Categories"
 						/>
 						<ListRow
@@ -174,6 +212,7 @@ export function AssetsPage() {
 				onOpenChange={onAssetFormOpenChange}
 				open={isAssetFormOpen}
 			/>
+			<LedgerSheet onClose={onCloseLedger} target={ledgerTarget} />
 		</div>
 	);
 }

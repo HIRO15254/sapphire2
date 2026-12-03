@@ -13,13 +13,14 @@ The Worker forces the prompt, and provisioning supplies the consent page (see [P
 
 ## The consent gate
 
-[`apps/server/src/oauth-consent.ts`](../../apps/server/src/oauth-consent.ts) plus a middleware in [`apps/server/src/worker.ts`](../../apps/server/src/worker.ts) rewrite **every** authorize request to `prompt=consent` before better-auth sees it (`forceConsentPrompt` overwrites any client-supplied value).
+[`apps/server/src/oauth-consent.ts`](../../apps/server/src/oauth-consent.ts) plus a middleware in [`apps/server/src/worker.ts`](../../apps/server/src/worker.ts) rewrite every `GET` and `HEAD` authorize request to `prompt=consent` before better-auth sees it (`forceConsentPrompt` overwrites any client-supplied value), and answer every other method on an authorize path with `405` without calling better-auth.
 
 The matching is deliberately **default-deny**:
 
-- `isAuthorizePath` matches by **path suffix** (`…/authorize`, trailing slashes stripped) rather than by exact route, and the middleware is registered with `app.use` (not `app.on([...])`), so it applies to **every method**. Today the provider serves `GET` and `POST /api/auth/oauth2/authorize`, and a better-auth upgrade must not be able to add a route that bypasses the gate — a second authorize route cannot silently open a path around it. Adding a method to the better-auth catch-all route below the gate can never leave the gate behind, because the gate is method-independent by construction.
+- `isAuthorizePath` matches by **path suffix** (`…/authorize`, trailing slashes stripped) rather than by exact route, and the middleware is registered with `app.use` (not `app.on([...])`), so it applies to **every method**. A better-auth upgrade must not be able to add a route that bypasses the gate — a second authorize route cannot silently open a path around it. Adding a method to the better-auth catch-all route below the gate can never leave the gate behind, because the gate is method-independent by construction.
+- **Only `GET` and `HEAD` reach the provider.** The provider also serves `POST /api/auth/oauth2/authorize` and reads a POST's parameters from its `application/x-www-form-urlencoded` body, not the URL, so rewriting the URL does not force the prompt there: a form POST carrying a session cookie (`SameSite=None`) would receive a code without the consent page, from any site, for every client the user once approved; better-auth's origin check does not stop it. MCP clients and the web login's resume of a pending authorize both arrive by `GET` redirect, so the Worker refuses the other methods instead of rewriting their bodies.
 
-The regression tests for this wiring assert the URL actually handed to better-auth (not status codes) — see [`testing-and-tooling.md`](testing-and-tooling.md).
+The regression tests run the real Worker and provider: after one approval, a `GET` authorize still lands on the consent page, and a form POST (same-site, cross-site or without `Origin`) or any other method answers `405` with no code — see `packages/api/src/__integration__/mcp-oauth.test.ts`.
 
 ## Dynamic client registration
 

@@ -160,6 +160,13 @@ export const entryUpdateInputSchema = z.object({
 		.min(1)
 		.max(MAX_ENTRY_PLAY_SESSIONS)
 		.optional(),
+	removedPlaySessionIds: z
+		.array(idSchema)
+		.max(MAX_ENTRY_PLAY_SESSIONS)
+		.refine((ids) => new Set(ids).size === ids.length, {
+			message: "removedPlaySessionIds must not repeat an id",
+		})
+		.optional(),
 	roomId: idSchema.nullable().optional(),
 	tagIds: tagIdsSchema.optional(),
 	title: titleSchema.nullable().optional(),

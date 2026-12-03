@@ -11,11 +11,7 @@ import z from "zod";
 import { protectedProcedure, router } from "../index";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
 import { validateEntityOwnership } from "../lib/ownership";
-import {
-	changedRowsGuardStatement,
-	guardStatement,
-	runGuardedBatch,
-} from "../lib/write-guard";
+import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
 import { collectUnreachableRules } from "../services/rule-collection";
 import { seedDefaultGameData } from "../services/seed-game-data";
 import {
@@ -367,13 +363,22 @@ export const gameVariantRouter = router({
 								),
 							]
 						: []),
-					ctx.db
-						.update(gameVariant)
-						.set(updateData)
-						.where(
-							and(eq(gameVariant.id, input.id), eq(gameVariant.userId, userId))
-						),
-					changedRowsGuardStatement(ctx.db, "game-variant-update"),
+					...casUpdate(
+						ctx.db,
+						"game-variant-update",
+						ctx.db
+							.update(gameVariant)
+							.set(updateData)
+							.where(
+								and(
+									eq(gameVariant.id, input.id),
+									eq(gameVariant.userId, userId),
+									input.groupId === undefined
+										? undefined
+										: eq(gameVariant.groupId, found.groupId)
+								)
+							)
+					),
 				])
 			);
 			return await selectVariant(ctx.db, userId, input.id);

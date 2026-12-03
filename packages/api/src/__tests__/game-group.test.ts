@@ -170,16 +170,17 @@ describe("gameGroup.create", () => {
 			[GROUP_TABLE]: [],
 		});
 		await caller.create({ label: "Brand New" });
-		expect(inserted[GROUP_TABLE]).toHaveLength(1);
-		expect(inserted[GROUP_TABLE]?.[0]).toMatchObject({
-			builtinKey: null,
+		const custom = (inserted[GROUP_TABLE] ?? []).filter(
+			(row) => (row as Record<string, unknown>).builtinKey === null
+		);
+		expect(custom).toHaveLength(1);
+		expect(custom[0]).toMatchObject({
 			label: "Brand New",
 			userId: CUR_OWNER,
 		});
-		expect(
-			typeof (inserted[GROUP_TABLE]?.[0] as Record<string, unknown> | undefined)
-				?.id
-		).toBe("string");
+		expect(typeof (custom[0] as Record<string, unknown> | undefined)?.id).toBe(
+			"string"
+		);
 	});
 });
 
