@@ -10,7 +10,16 @@
       "Bash(gh pr review*)",
       "Bash(bunx vitest *)"
     ],
-    "deny": ["Bash(gh pr merge*)", "Bash(gh pr ready*)"]
+    "deny": [
+      "Bash(gh pr merge*)",
+      "Bash(gh pr ready*)",
+      "Read(.dev.vars)",
+      "Read(.dev.vars.*)",
+      "Read(!.dev.vars.example)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)"
+    ]
   },
   "hooks": {
     "Stop": [
