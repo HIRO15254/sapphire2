@@ -51,6 +51,7 @@ function inRange(latitude: number, longitude: number): boolean {
 const MAX_SHORT_MAPS_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_PLACES_RESPONSE_BYTES = 1_000_000;
+const PLACES_RESULT_LIMIT = 5;
 
 async function readLimitedJson(response: Response): Promise<unknown> {
 	const reader = response.body?.getReader();
@@ -241,6 +242,7 @@ export const locationRouter = router({
 					{
 						body: JSON.stringify({
 							languageCode: "ja",
+							pageSize: PLACES_RESULT_LIMIT,
 							regionCode: "JP",
 							textQuery: input.query,
 						}),
@@ -271,7 +273,7 @@ export const locationRouter = router({
 
 			return (data.places ?? [])
 				.filter((p) => p.location !== undefined)
-				.slice(0, 5)
+				.slice(0, PLACES_RESULT_LIMIT)
 				.map((p) => ({
 					address: p.formattedAddress ?? "",
 					latitude: p.location?.latitude as number,

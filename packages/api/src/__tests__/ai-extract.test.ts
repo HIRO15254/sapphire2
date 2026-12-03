@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "../routers";
 import {
 	ExtractedTournamentDataSchema,
@@ -306,5 +306,51 @@ describe("ExtractedTournamentDataSchema numeric boundaries", () => {
 				ExtractedTournamentDataSchema.safeParse({ buyIn: value }).success
 			).toBe(false);
 		}
+	});
+});
+
+describe("aiExtract provider deadline", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	it("gives up on a silent provider after 180 seconds without starting a second paid generation", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+			const controller = new AbortController();
+			setTimeout(
+				() => controller.abort(new DOMException("timeout", "TimeoutError")),
+				ms
+			);
+			return controller.signal;
+		});
+		const fetchMock = vi.fn((_url: unknown, init?: RequestInit) => {
+			const { promise, reject } = Promise.withResolvers<Response>();
+			init?.signal?.addEventListener("abort", () =>
+				reject(init.signal?.reason)
+			);
+			return promise;
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const caller = appRouter.createCaller({
+			openaiApiKey: "test-key",
+			paidApiRateLimiter: { limit: () => Promise.resolve({ success: true }) },
+			session: { user: { id: "user-1" } },
+		} as unknown as Parameters<typeof appRouter.createCaller>[0]);
+
+		const settled = caller.aiExtract
+			.extractTournamentData({
+				sources: [{ data: "ZGF0YQ==", kind: "image", mediaType: "image/png" }],
+			})
+			.then(
+				() => "resolved",
+				(error: unknown) => error
+			);
+		await vi.advanceTimersByTimeAsync(181_000);
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(await settled).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
 	});
 });
