@@ -2,12 +2,10 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import z from "zod";
+import { useSocialSignIn } from "@/features/auth/hooks/use-social-sign-in";
 import { offerAutomaticPasskey } from "@/features/auth/utils/auto-register-passkey";
 import {
 	pendingAuthorizeUrl,
-	type SocialProvider,
-	socialCallbackUrl,
-	socialErrorCallbackUrl,
 	socialSignInErrorMessage,
 } from "@/features/auth/utils/login-continuation";
 import { authClient } from "@/lib/auth-client";
@@ -24,6 +22,7 @@ export function useSignIn() {
 	const [errorMessage, setErrorMessage] = useState<string | null>(() =>
 		socialSignInErrorMessage(window.location.search)
 	);
+	const { onSocialSignIn, pendingProvider } = useSocialSignIn(setErrorMessage);
 
 	const enterApp = () => {
 		const authorizeUrl = pendingAuthorizeUrl();
@@ -105,30 +104,19 @@ export function useSignIn() {
 		}
 	};
 
-	const signInWithProvider = async (provider: SocialProvider) => {
-		setErrorMessage(null);
-		const result = await authClient.signIn.social({
-			callbackURL: socialCallbackUrl(),
-			errorCallbackURL: socialErrorCallbackUrl(provider),
-			provider,
-		});
-		if (result.error) {
-			setErrorMessage(result.error.message || RETRY_MESSAGE);
-		}
-	};
-
 	return {
 		errorMessage,
 		form,
-		isBusy: isSubmitting || isPasskeyPending,
+		isBusy: isSubmitting || isPasskeyPending || pendingProvider !== null,
 		isPasskeyPending,
 		isPasskeySupported: isPasskeySupported(),
 		isPending,
 		isSubmitting,
 		onFieldChange,
-		onSignInWithDiscord: () => signInWithProvider("discord"),
-		onSignInWithGoogle: () => signInWithProvider("google"),
+		onSignInWithDiscord: onSocialSignIn("discord"),
+		onSignInWithGoogle: onSocialSignIn("google"),
 		onSignInWithPasskey,
 		onSubmit,
+		pendingProvider,
 	};
 }

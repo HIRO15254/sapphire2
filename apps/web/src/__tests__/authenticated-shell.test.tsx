@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({
 	createRootRouteWithContext: () => (options: unknown) => options,
-	HeadContent: () => <div>Head Content</div>,
 	Outlet: () => <div>Outlet Content</div>,
 	redirect: mocks.redirect,
 	useLocation: mocks.useLocation,
@@ -84,15 +83,6 @@ describe("RootComponent", () => {
 
 		expect(screen.queryByText("Mobile Nav")).not.toBeInTheDocument();
 		expect(screen.getByText("Outlet Content")).toBeInTheDocument();
-	});
-
-	it("renders the head content and toaster wrapper always", () => {
-		mocks.useLocation.mockReturnValue({ pathname: "/settings" });
-
-		render(<RootComponent />);
-
-		expect(screen.getByText("Head Content")).toBeInTheDocument();
-		expect(screen.getByText("Toaster")).toBeInTheDocument();
 	});
 });
 

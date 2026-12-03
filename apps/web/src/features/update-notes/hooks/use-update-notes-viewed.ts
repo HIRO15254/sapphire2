@@ -21,6 +21,12 @@ export function useUpdateNotesViewed() {
 
 	const markViewedMutation = useMutation(
 		trpc.updateNoteView.markViewed.mutationOptions({
+			onError: (_error, { version }) =>
+				setOptimisticallyViewed((prev) => {
+					const next = new Set(prev);
+					next.delete(version);
+					return next;
+				}),
 			onSettled: () =>
 				invalidateTargets(queryClient, [
 					{ queryKey: trpc.updateNoteView.list.queryOptions().queryKey },

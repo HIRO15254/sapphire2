@@ -2,7 +2,7 @@ import {
 	TAG_COLOR_NAMES,
 	type TagColor,
 } from "@sapphire2/db/constants/player-tag-colors";
-import { playerTag } from "@sapphire2/db/schema/player";
+import { playerTag, playerTagLink } from "@sapphire2/db/schema/player";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import z from "zod";
 import {
@@ -40,6 +40,7 @@ export const playerTagRouter = createTagRouter<
 >({
 	createInputSchema: playerTagCreateInputSchema,
 	extraColumns: ["color"],
+	link: playerTagLink,
 	nameIndex: "player_tag_name_uq",
 	selection: { ...tagSelection(playerTag), color: playerTag.color },
 	table: playerTag,

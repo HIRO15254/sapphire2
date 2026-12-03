@@ -59,11 +59,13 @@ describe("useMediaQuery", () => {
 		});
 	});
 
-	it("returns false initially (before effect runs)", () => {
-		const media = makeFakeMediaQueryList(true);
-		mediaRegistry.set("(min-width: 768px)", media);
-		const { result } = renderHook(() => useMediaQuery("(min-width: 768px)"));
-		expect(result.current).toBe(true);
+	it("returns the current match on the first render", () => {
+		mediaRegistry.set("(min-width: 768px)", makeFakeMediaQueryList(true));
+		const rendered: boolean[] = [];
+		renderHook(() => {
+			rendered.push(useMediaQuery("(min-width: 768px)"));
+		});
+		expect(rendered[0]).toBe(true);
 	});
 
 	it("returns false when media does not match", () => {
@@ -99,6 +101,7 @@ describe("useMediaQuery", () => {
 		expect(result.current).toBe(false);
 
 		act(() => {
+			media.matches = true;
 			for (const listener of media.listeners) {
 				listener({ matches: true } as MediaQueryListEvent);
 			}

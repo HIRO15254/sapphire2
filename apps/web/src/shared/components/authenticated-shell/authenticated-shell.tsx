@@ -1,4 +1,4 @@
-import { IconDeviceMobile } from "@tabler/icons-react";
+import { IconDeviceMobile, IconLogout } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import {
 	UpdateNotesProvider,
@@ -6,17 +6,21 @@ import {
 } from "@/features/update-notes/components/update-notes-sheet";
 import { MobileNav } from "@/shared/components/authenticated-shell/mobile-nav";
 import { OnlineStatusBar } from "@/shared/components/authenticated-shell/online-status-bar";
+import { Button } from "@/shared/components/ui/button";
 import {
 	Empty,
+	EmptyContent,
 	EmptyDescription,
 	EmptyHeader,
 	EmptyMedia,
 	EmptyTitle,
 } from "@/shared/components/ui/empty";
+import { Spinner } from "@/shared/components/ui/spinner";
 import { useAuthenticatedShell } from "./use-authenticated-shell";
 
 export function AuthenticatedShell({ children }: { children: ReactNode }) {
-	const { isDesktop } = useAuthenticatedShell();
+	const { email, isDesktop, isSignOutPending, onSignOut } =
+		useAuthenticatedShell();
 
 	if (isDesktop) {
 		return (
@@ -31,6 +35,21 @@ export function AuthenticatedShell({ children }: { children: ReactNode }) {
 						continue.
 					</EmptyDescription>
 				</EmptyHeader>
+				<EmptyContent className="flex-col items-center">
+					{email ? (
+						<EmptyDescription>Signed in as {email}</EmptyDescription>
+					) : null}
+					<Button
+						aria-busy={isSignOutPending}
+						disabled={isSignOutPending}
+						onClick={onSignOut}
+						type="button"
+						variant="outline"
+					>
+						{isSignOutPending ? <Spinner /> : <IconLogout aria-hidden />}
+						Sign out
+					</Button>
+				</EmptyContent>
 			</Empty>
 		);
 	}

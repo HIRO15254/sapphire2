@@ -1212,6 +1212,16 @@ describe("hand.update on D1", () => {
 			...countBody(added),
 			tagIds: [first.id, third.id],
 		});
+		expect(
+			(await api.alice.handTag.list()).map(({ name, usageCount }) => [
+				name,
+				usageCount,
+			])
+		).toEqual([
+			["A", 1],
+			["B", 0],
+			["C", 1],
+		]);
 		await api.alice.hand.update(countBody(added));
 		expect(await tagsOf()).toEqual([
 			["A", NOW],

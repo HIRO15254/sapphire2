@@ -1,4 +1,7 @@
-import { tournamentTag } from "@sapphire2/db/schema/tournament-tag";
+import {
+	tournamentTag,
+	tournamentTagLink,
+} from "@sapphire2/db/schema/tournament-tag";
 import {
 	createTagRouter,
 	type Tag,
@@ -13,6 +16,7 @@ export const tournamentTagRouter = createTagRouter<
 	typeof tagUpdateInputSchema
 >({
 	createInputSchema: tagCreateInputSchema,
+	link: tournamentTagLink,
 	nameIndex: "tournament_tag_name_uq",
 	selection: tagSelection(tournamentTag),
 	table: tournamentTag,
