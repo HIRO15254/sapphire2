@@ -9,8 +9,10 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/shared/components/ui/empty";
+import { useRouterErrorFallback } from "@/shared/components/use-router-error-fallback";
 
 export function RouterErrorFallback() {
+	const { onRetry } = useRouterErrorFallback();
 	return (
 		<Empty className="bg-background min-h-full p-6">
 			<EmptyHeader role="alert">
@@ -21,6 +23,9 @@ export function RouterErrorFallback() {
 				<EmptyDescription>Please try again or return to Home.</EmptyDescription>
 			</EmptyHeader>
 			<EmptyContent>
+				<Button onClick={onRetry} size="xl">
+					Try again
+				</Button>
 				<Button asChild size="xl" variant="outline">
 					<Link to="/">Go to Home</Link>
 				</Button>

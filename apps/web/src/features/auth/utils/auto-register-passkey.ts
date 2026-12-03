@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { runAuthRequest } from "@/shared/lib/auth-request";
 import { describeCurrentDevice } from "@/shared/lib/device-name";
 import { isAutomaticPasskeyOptedOut } from "@/shared/lib/passkey-opt-out";
 import { supportsAutomaticPasskeyRegistration } from "@/shared/lib/webauthn";
@@ -12,11 +13,13 @@ export async function autoRegisterPasskey(): Promise<boolean> {
 		if (!(await supportsAutomaticPasskeyRegistration())) {
 			return false;
 		}
-		const result = await authClient.passkey.addPasskey({
-			name: describeCurrentDevice(),
-			useAutoRegister: true,
-		});
-		return Boolean(result?.data) && !result?.error;
+		const outcome = await runAuthRequest(
+			authClient.passkey.addPasskey({
+				name: describeCurrentDevice(),
+				useAutoRegister: true,
+			})
+		);
+		return outcome.kind === "ok" && Boolean(outcome.data);
 	} catch {
 		return false;
 	}

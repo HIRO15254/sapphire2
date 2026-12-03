@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	type AuthRequestOutcome,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 import { setAutomaticPasskeyOptOut } from "@/shared/lib/passkey-opt-out";
 import { isPasskeySupported } from "@/shared/lib/webauthn";
 
@@ -13,12 +18,21 @@ export interface PasskeyEntry {
 
 const DELETE_FAILED = "Couldn't remove the passkey";
 const RENAME_FAILED = "Couldn't rename the passkey";
-const NETWORK_MESSAGE =
-	"Couldn't reach the server. Check your connection and try again.";
 
 function unlessReplaced(target: PasskeyEntry) {
 	return (current: PasskeyEntry | null) =>
 		current?.id === target.id ? null : current;
+}
+
+function failureDescription(
+	outcome: AuthRequestOutcome<unknown, { message?: string | null }>
+): string | undefined {
+	if (outcome.kind === "unreachable") {
+		return AUTH_UNREACHABLE_MESSAGE;
+	}
+	return outcome.kind === "error"
+		? (outcome.error.message ?? undefined)
+		: undefined;
 }
 
 export function usePasskeys() {
@@ -39,30 +53,19 @@ export function usePasskeys() {
 		const sequence = latestRefresh.current;
 		const isStale = () => sequence !== latestRefresh.current;
 		setIsRefreshPending(true);
-		try {
-			const result = await authClient.passkey.listUserPasskeys();
-			if (isStale()) {
-				return;
-			}
-			if (result.error) {
-				setError("Couldn't load your passkeys.");
-				setPasskeys([]);
-				return;
-			}
-			setPasskeys((result.data as PasskeyEntry[] | null) ?? []);
+		const outcome = await runAuthRequest(authClient.passkey.listUserPasskeys());
+		if (isStale()) {
+			return;
+		}
+		if (outcome.kind === "ok") {
+			setPasskeys((outcome.data as PasskeyEntry[] | null) ?? []);
 			setError(null);
-		} catch {
-			if (isStale()) {
-				return;
-			}
+		} else {
 			setError("Couldn't load your passkeys.");
 			setPasskeys([]);
-		} finally {
-			if (!isStale()) {
-				setLoading(false);
-				setIsRefreshPending(false);
-			}
 		}
+		setLoading(false);
+		setIsRefreshPending(false);
 	}, []);
 
 	useEffect(() => {
@@ -77,12 +80,12 @@ export function usePasskeys() {
 
 		setIsDeletePending(true);
 		try {
-			const result = await authClient.passkey.deletePasskey({
-				id: target.id,
-			});
-			if (result.error) {
+			const outcome = await runAuthRequest(
+				authClient.passkey.deletePasskey({ id: target.id })
+			);
+			if (outcome.kind !== "ok") {
 				toast.error(DELETE_FAILED, {
-					description: result.error.message ?? undefined,
+					description: failureDescription(outcome),
 				});
 				return;
 			}
@@ -91,8 +94,6 @@ export function usePasskeys() {
 			setAutomaticPasskeyOptOut(true);
 			setDeleteTarget(unlessReplaced(target));
 			await refreshPasskeys();
-		} catch {
-			toast.error(DELETE_FAILED, { description: NETWORK_MESSAGE });
 		} finally {
 			setIsDeletePending(false);
 		}
@@ -106,21 +107,18 @@ export function usePasskeys() {
 
 		setIsRenamePending(true);
 		try {
-			const result = await authClient.passkey.updatePasskey({
-				id: target.id,
-				name,
-			});
-			if (result.error) {
+			const outcome = await runAuthRequest(
+				authClient.passkey.updatePasskey({ id: target.id, name })
+			);
+			if (outcome.kind !== "ok") {
 				toast.error(RENAME_FAILED, {
-					description: result.error.message ?? undefined,
+					description: failureDescription(outcome),
 				});
 				return;
 			}
 
 			setRenameTarget(unlessReplaced(target));
 			await refreshPasskeys();
-		} catch {
-			toast.error(RENAME_FAILED, { description: NETWORK_MESSAGE });
 		} finally {
 			setIsRenamePending(false);
 		}

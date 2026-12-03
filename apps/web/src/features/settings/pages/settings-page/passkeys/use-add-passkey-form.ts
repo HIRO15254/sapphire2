@@ -3,6 +3,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import z from "zod";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 import { describeCurrentDevice } from "@/shared/lib/device-name";
 import { setAutomaticPasskeyOptOut } from "@/shared/lib/passkey-opt-out";
 import { isCancelledCeremony } from "@/shared/lib/webauthn";
@@ -65,10 +69,12 @@ export function useAddPasskeyForm({
 			setIsSubmitting(true);
 			setErrorMessage(null);
 			try {
-				const result = await authClient.passkey.addPasskey({
-					name: value.name.trim(),
-				});
-				const added = Boolean(result?.data) && !result?.error;
+				const outcome = await runAuthRequest(
+					authClient.passkey.addPasskey({
+						name: value.name.trim(),
+					})
+				);
+				const added = outcome.kind === "ok" && Boolean(outcome.data);
 				if (added) {
 					toast.success("Passkey added");
 					setAutomaticPasskeyOptOut(false);
@@ -77,8 +83,14 @@ export function useAddPasskeyForm({
 				if (session !== sheetSession.current) {
 					return;
 				}
+				if (outcome.kind === "unreachable") {
+					setErrorMessage(AUTH_UNREACHABLE_MESSAGE);
+					return;
+				}
 				if (!added) {
-					setErrorMessage(describeAddFailure(result?.error));
+					setErrorMessage(
+						describeAddFailure(outcome.kind === "error" ? outcome.error : null)
+					);
 					return;
 				}
 				onOpenChange(false);

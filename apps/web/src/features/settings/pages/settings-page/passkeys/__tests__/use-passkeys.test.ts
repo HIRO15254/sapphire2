@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubWebAuthnSupport } from "@/__tests__/test-utils";
 import { usePasskeys } from "@/features/settings/pages/settings-page/passkeys/use-passkeys";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 
 const mocks = vi.hoisted(() => ({
 	deletePasskey: vi.fn(),
@@ -303,7 +304,7 @@ describe("usePasskeys", () => {
 
 	it("reports a delete that never reaches the server and clears the pending flag", async () => {
 		mocks.listUserPasskeys.mockResolvedValue({ data: [PASSKEY_A] });
-		mocks.deletePasskey.mockRejectedValue(new Error("offline"));
+		mocks.deletePasskey.mockRejectedValue(new TypeError("Failed to fetch"));
 
 		const { result } = renderHook(() => usePasskeys());
 		await waitFor(() => expect(result.current.loading).toBe(false));
@@ -316,7 +317,7 @@ describe("usePasskeys", () => {
 
 		expect(mocks.toastError).toHaveBeenCalledWith(
 			"Couldn't remove the passkey",
-			expect.anything()
+			{ description: AUTH_UNREACHABLE_MESSAGE }
 		);
 		expect(result.current.deleteTarget).toEqual(PASSKEY_A);
 		expect(result.current.isDeletePending).toBe(false);

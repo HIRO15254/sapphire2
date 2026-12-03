@@ -4,10 +4,8 @@ import {
 } from "@sapphire2/api/set-password";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	SET_PASSWORD_NETWORK_MESSAGE,
-	useSetPasswordForm,
-} from "@/shared/hooks/use-set-password-form";
+import { useSetPasswordForm } from "@/shared/hooks/use-set-password-form";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 
 const mocks = vi.hoisted(() => ({
 	fetch: vi.fn(),
@@ -149,7 +147,7 @@ describe("useSetPasswordForm", () => {
 				),
 		},
 		{
-			description: SET_PASSWORD_NETWORK_MESSAGE,
+			description: AUTH_UNREACHABLE_MESSAGE,
 			name: "a request that never reaches the server",
 			respond: () =>
 				mocks.fetch.mockRejectedValue(new TypeError("Failed to fetch")),

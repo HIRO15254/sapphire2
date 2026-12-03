@@ -1,6 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLinkedAccounts } from "@/features/settings/pages/settings-page/linked-accounts/use-linked-accounts";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 
 const mocks = vi.hoisted(() => ({
 	linkSocial: vi.fn(),
@@ -23,12 +26,24 @@ vi.mock("sonner", () => ({
 
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
+		getSession: () =>
+			Promise.resolve({
+				data: { user: { email: "user@example.com" } },
+				error: null,
+			}),
 		linkSocial: mocks.linkSocial,
 		listAccounts: mocks.listAccounts,
 		unlinkAccount: mocks.unlinkAccount,
-		useSession: () => ({ data: { user: { email: "user@example.com" } } }),
 	},
 }));
+
+function renderLinkedAccounts() {
+	const queryClient = new QueryClient();
+	return renderHook(() => useLinkedAccounts(), {
+		wrapper: ({ children }: { children: ReactNode }) =>
+			createElement(QueryClientProvider, { client: queryClient }, children),
+	});
+}
 
 describe("useLinkedAccounts", () => {
 	beforeEach(() => {
@@ -43,7 +58,7 @@ describe("useLinkedAccounts", () => {
 
 	it("starts loading with empty accounts", async () => {
 		mocks.listAccounts.mockResolvedValue({ data: [] });
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		expect(result.current.loading).toBe(true);
 		expect(result.current.accounts).toEqual([]);
 		await waitFor(() => expect(result.current.loading).toBe(false));
@@ -56,7 +71,7 @@ describe("useLinkedAccounts", () => {
 				{ accountId: "a2", id: "ac2", providerId: "google" },
 			],
 		});
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		expect(result.current.accounts).toHaveLength(2);
 		expect(result.current.totalLinked).toBe(2);
@@ -65,25 +80,30 @@ describe("useLinkedAccounts", () => {
 		expect(result.current.linkedProviderIds.has("google")).toBe(true);
 	});
 
-	it("falls back to empty array when listAccounts returns undefined data", async () => {
-		mocks.listAccounts.mockResolvedValue({ data: undefined });
-		const { result } = renderHook(() => useLinkedAccounts());
+	it("shows the load error when listAccounts answers with an error", async () => {
+		mocks.listAccounts.mockResolvedValue({
+			data: null,
+			error: { status: 500, statusText: "Internal Server Error" },
+		});
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
+		expect(result.current.error).toBe("Couldn't load your sign-in methods.");
 		expect(result.current.accounts).toEqual([]);
-		expect(result.current.totalLinked).toBe(0);
-		expect(result.current.hasCredential).toBe(false);
 	});
 
 	it("handleLink forwards the provider and callback URL", async () => {
 		mocks.listAccounts.mockResolvedValue({ data: [] });
-		mocks.linkSocial.mockResolvedValue(undefined);
+		mocks.linkSocial.mockResolvedValue({
+			data: { redirect: true, url: "https://accounts.google.com" },
+			error: null,
+		});
 		const originalLocation = window.location;
 		Object.defineProperty(window, "location", {
 			configurable: true,
 			value: { ...originalLocation, origin: "https://app.test" },
 		});
 
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		await act(async () => {
 			await result.current.handleLink("google");
@@ -108,7 +128,7 @@ describe("useLinkedAccounts", () => {
 			.mockResolvedValueOnce({ data: [] });
 		mocks.unlinkAccount.mockResolvedValue({ error: null });
 
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		await act(async () => {
 			await result.current.handleUnlink("google");
@@ -126,7 +146,7 @@ describe("useLinkedAccounts", () => {
 			error: { message: "Last account cannot be unlinked" },
 		});
 
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		const listCallCountBefore = mocks.listAccounts.mock.calls.length;
 		await act(async () => {
@@ -145,7 +165,7 @@ describe("useLinkedAccounts", () => {
 		});
 		mocks.unlinkAccount.mockResolvedValue({ error: {} });
 
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		await act(async () => {
 			await result.current.handleUnlink("google");
@@ -155,9 +175,25 @@ describe("useLinkedAccounts", () => {
 		});
 	});
 
+	it("tells the user the server could not be reached when unlinking fails to send", async () => {
+		mocks.listAccounts.mockResolvedValue({
+			data: [{ accountId: "a1", id: "ac1", providerId: "google" }],
+		});
+		mocks.unlinkAccount.mockRejectedValue(new TypeError("Failed to fetch"));
+
+		const { result } = renderLinkedAccounts();
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		await act(async () => {
+			await result.current.handleUnlink("google");
+		});
+		expect(mocks.toastError).toHaveBeenCalledWith("Couldn't unlink Google", {
+			description: AUTH_UNREACHABLE_MESSAGE,
+		});
+	});
+
 	it("exposes onSetPasswordOpenChange to control isSetPasswordOpen", async () => {
 		mocks.listAccounts.mockResolvedValue({ data: [] });
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		expect(result.current.isSetPasswordOpen).toBe(false);
 		act(() => result.current.onSetPasswordOpenChange(true));
@@ -169,7 +205,7 @@ describe("useLinkedAccounts", () => {
 	it("reports a canceled link from the callback and removes the search parameter", async () => {
 		mocks.listAccounts.mockResolvedValue({ data: [] });
 		mocks.search = { linkError: "discord" };
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		expect(mocks.toastError).toHaveBeenCalledWith("Couldn't link Discord", {
 			description: "The sign-in was canceled. Try again.",
@@ -185,7 +221,7 @@ describe("useLinkedAccounts", () => {
 	it("explains a link the provider refused instead of calling it canceled", async () => {
 		mocks.listAccounts.mockResolvedValue({ data: [] });
 		mocks.search = { error: "email_does_not_match", linkError: "google" };
-		renderHook(() => useLinkedAccounts());
+		renderLinkedAccounts();
 		await waitFor(() =>
 			expect(mocks.toastError).toHaveBeenCalledWith("Couldn't link Google", {
 				description:
@@ -202,7 +238,7 @@ describe("useLinkedAccounts", () => {
 				{ accountId: "a2", id: "ac2", providerId: "discord" },
 			],
 		});
-		const { result } = renderHook(() => useLinkedAccounts());
+		const { result } = renderLinkedAccounts();
 		await waitFor(() => expect(result.current.loading).toBe(false));
 		expect(result.current.hasCredential).toBe(false);
 	});

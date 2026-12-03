@@ -177,6 +177,8 @@ Add via **Settings > Secrets and variables > Actions > Secrets tab > New reposit
 | `PREVIEW_LOGIN_EMAIL` | Self-created | Test account email for auto-login in preview. The preview and dev seeds keep this account's email and password ([seeding](#preview-and-dev-database-seeding)) |
 | `PREVIEW_LOGIN_PASSWORD` | Self-created | Test account password for auto-login in preview |
 
+The preview build signs in as this account whenever `/login` opens, and resumes a pending MCP authorize request. After you sign out, the same browser tab stays on the login form, so the sign-in, sign-up, passkey and social states can be checked by hand; a new tab signs in again. A failed auto-login is logged to the browser console. Both values are built into the preview bundle as `VITE_` variables, so anyone who can open a preview can read them: use a test account that holds no real data.
+
 ### Production Environment
 
 | Secret Name | Source | Description |
