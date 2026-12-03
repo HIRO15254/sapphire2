@@ -33,7 +33,7 @@ const MEDIA_TYPES = [
 	"image/webp",
 ] as const;
 
-const SourceSchema = z.object({
+const SourceSchema = z.strictObject({
 	data: z
 		.string()
 		.min(1)
@@ -282,7 +282,7 @@ function withoutNulls(value: unknown): unknown {
 export const aiExtractRouter = router({
 	extractTablePlayers: paidProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				sourceApp: z.enum(TABLE_PLAYER_SOURCE_APP_IDS),
 				sources: SourcesSchema,
 			})
@@ -332,7 +332,7 @@ export const aiExtractRouter = router({
 		}),
 	extractTournamentData: paidProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				sources: SourcesSchema,
 			})
 		)
@@ -379,7 +379,7 @@ export const aiExtractRouter = router({
 			return parsed.data;
 		}),
 	suggestIconKeywords: paidProcedure
-		.input(z.object({ name: z.string().trim().min(1).max(100) }))
+		.input(z.strictObject({ name: z.string().trim().min(1).max(100) }))
 		.mutation(async ({ ctx, input }) => {
 			if (!ctx.openaiApiKey) {
 				throw missingApiKeyError();

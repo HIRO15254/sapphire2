@@ -19,7 +19,7 @@ const seatPositionSchema = z.number().int().min(0).max(MAX_SEAT_POSITION);
 export const tablePlayerRouter = router({
 	add: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				entryId: idSchema,
 				playerId: idSchema,
 				seatPosition: seatPositionSchema.optional(),
@@ -32,7 +32,7 @@ export const tablePlayerRouter = router({
 
 	addNew: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				entryId: idSchema,
 				playerMemo: memoSchema.optional(),
 				playerName: playerNameSchema,
@@ -47,7 +47,7 @@ export const tablePlayerRouter = router({
 
 	addTemporary: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				entryId: idSchema,
 				seatPosition: seatPositionSchema.optional(),
 			})
@@ -62,13 +62,15 @@ export const tablePlayerRouter = router({
 				)
 		),
 	list: protectedProcedure
-		.input(z.object({ activeOnly: z.boolean().optional(), entryId: idSchema }))
+		.input(
+			z.strictObject({ activeOnly: z.boolean().optional(), entryId: idSchema })
+		)
 		.query(async ({ ctx, input }) => ({
 			items: await listTablePlayers(ctx.db, ctx.session.user.id, input),
 		})),
 
 	remove: protectedProcedure
-		.input(z.object({ entryId: idSchema, playerId: idSchema }))
+		.input(z.strictObject({ entryId: idSchema, playerId: idSchema }))
 		.mutation(
 			async ({ ctx, input }) =>
 				await removeTablePlayer(ctx.db, ctx.session.user.id, input, new Date())
@@ -76,7 +78,7 @@ export const tablePlayerRouter = router({
 
 	updateSeat: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				entryId: idSchema,
 				playerId: idSchema,
 				seatPosition: seatPositionSchema.nullable(),

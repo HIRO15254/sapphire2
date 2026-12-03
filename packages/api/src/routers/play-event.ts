@@ -18,7 +18,7 @@ const createFields = {
 };
 
 function createVariant<Type extends PlayEventInputType>(eventType: Type) {
-	return z.object({
+	return z.strictObject({
 		...createFields,
 		eventType: z.literal(eventType),
 		payload: PLAY_EVENT_INPUT_PAYLOADS[eventType],
@@ -46,13 +46,15 @@ export const playEventRouter = router({
 		),
 
 	delete: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.mutation(async ({ ctx, input }) => {
 			await deletePlayEvent(ctx.db, ctx.session.user.id, input.id, new Date());
 			return { success: true as const };
 		}),
 	list: protectedProcedure
-		.input(z.object({ entryId: idSchema, playSessionId: idSchema.optional() }))
+		.input(
+			z.strictObject({ entryId: idSchema, playSessionId: idSchema.optional() })
+		)
 		.query(
 			async ({ ctx, input }) =>
 				await listPlayEvents(ctx.db, ctx.session.user.id, input)
@@ -60,7 +62,7 @@ export const playEventRouter = router({
 
 	update: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				id: idSchema,
 				occurredAt: instantSchema.optional(),
 				payload: z.record(z.string(), z.unknown()).optional(),

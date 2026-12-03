@@ -50,7 +50,7 @@ export const MAX_RULE_PRICES = 20;
 const moneySchema = z.number().int().min(0).max(LEDGER_MAX_QUANTITY);
 const chipsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
-export const priceInputSchema = z.object({
+export const priceInputSchema = z.strictObject({
 	amount: moneySchema,
 	assetId: idSchema,
 	chips: chipsSchema.nullable(),
@@ -59,7 +59,7 @@ export const priceInputSchema = z.object({
 	label: z.string().trim().max(100).optional(),
 });
 
-export const levelInputSchema = z.object({
+export const levelInputSchema = z.strictObject({
 	game: gameInputSchema.nullable().optional(),
 	isBreak: z.boolean(),
 	minutes: z.number().int().min(1).max(10_000).nullable().optional(),
@@ -83,12 +83,12 @@ const ruleScalarFields = {
 
 const levelsSchema = z.array(levelInputSchema).max(MAX_RULE_LEVELS);
 
-export const tournamentRuleInputSchema = z.object({
+export const tournamentRuleInputSchema = z.strictObject({
 	...ruleScalarFields,
 	levels: levelsSchema.optional(),
 });
 
-export const tournamentRuleWithLevelsInputSchema = z.object({
+export const tournamentRuleWithLevelsInputSchema = z.strictObject({
 	...ruleScalarFields,
 	levels: levelsSchema,
 });

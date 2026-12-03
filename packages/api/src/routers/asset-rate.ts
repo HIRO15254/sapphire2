@@ -39,10 +39,10 @@ const rateColumns = {
 	rateNum: assetRate.rateNum,
 };
 
-export const assetRateIdInputSchema = z.object({ id: z.string().min(1) });
+export const assetRateIdInputSchema = z.strictObject({ id: z.string().min(1) });
 
 export const assetRateListInputSchema = z
-	.object({
+	.strictObject({
 		baseAssetId: z.string().min(1).optional(),
 		effectiveAt: instantSchema.optional(),
 		quoteAssetId: z.string().min(1).optional(),
@@ -50,7 +50,7 @@ export const assetRateListInputSchema = z
 	.optional();
 
 export const assetRateCreateInputSchema = z
-	.object({
+	.strictObject({
 		baseAssetId: z.string().min(1),
 		effectiveFrom: instantSchema,
 		memo: z.string().max(5000).optional(),

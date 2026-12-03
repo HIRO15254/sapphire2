@@ -15,7 +15,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import z from "zod";
-import { decodeCursor, encodeCursor } from "../lib/cursor";
+import { decodeCursor, encodeCursor, pageCursorFields } from "../lib/cursor";
 import { validateEntityOwnership } from "../lib/ownership";
 import {
 	DEFAULT_HAND_PAGE_SIZE,
@@ -48,9 +48,9 @@ const dateRangeMessage = {
 };
 
 export const playerHandsInputSchema = z
-	.object({
+	.strictObject({
 		...playerHandScopeFields,
-		cursor: z.string().optional(),
+		...pageCursorFields,
 		limit: z
 			.number()
 			.int()
@@ -61,7 +61,7 @@ export const playerHandsInputSchema = z
 	.refine(validDateRange, dateRangeMessage);
 
 export const playerHandStatsInputSchema = z
-	.object(playerHandScopeFields)
+	.strictObject(playerHandScopeFields)
 	.refine(validDateRange, dateRangeMessage);
 
 type PlayerHandScope = Pick<
@@ -71,6 +71,7 @@ type PlayerHandScope = Pick<
 
 const playerHandCursorSchema = z.object({
 	id: z.string(),
+	localDate: z.string(),
 	playedAt: z.number().int(),
 	scope: z.object({
 		dateFrom: z.string().nullable(),
@@ -78,6 +79,7 @@ const playerHandCursorSchema = z.object({
 		playerId: z.string(),
 		userId: z.string(),
 	}),
+	seq: z.number().int(),
 });
 
 export interface PlayerHandStats {
@@ -169,15 +171,20 @@ export async function listPlayerHands(
 	const conditions = scopeConditions(db, userId, input);
 	if (cursor) {
 		conditions.push(
-			sql`(${sortTime}, ${hand.id}) < (${cursor.playedAt}, ${cursor.id})`
+			sql`(${sortTime}, ${playSession.localDate}, ${hand.seq}, ${hand.id}) < (${cursor.playedAt}, ${cursor.localDate}, ${cursor.seq}, ${cursor.id})`
 		);
 	}
 	const rows = await db
-		.select(getTableColumns(hand))
+		.select({ ...getTableColumns(hand), localDate: playSession.localDate })
 		.from(hand)
 		.innerJoin(playSession, parentPlay)
 		.where(and(...conditions))
-		.orderBy(desc(sortTime), desc(hand.id))
+		.orderBy(
+			desc(sortTime),
+			desc(playSession.localDate),
+			desc(hand.seq),
+			desc(hand.id)
+		)
 		.limit(input.limit + 1);
 	const page = rows.slice(0, input.limit);
 	const boundary = rows.length > input.limit ? page.at(-1) : undefined;
@@ -186,11 +193,13 @@ export async function listPlayerHands(
 		nextCursor: boundary
 			? encodeCursor({
 					id: boundary.id,
+					localDate: boundary.localDate,
 					playedAt:
 						boundary.playedAt === null
 							? NULL_PLAYED_AT
 							: Math.floor(boundary.playedAt.getTime() / 1000),
 					scope,
+					seq: boundary.seq,
 				})
 			: null,
 	};

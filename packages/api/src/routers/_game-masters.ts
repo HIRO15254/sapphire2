@@ -12,7 +12,7 @@ export type Db = Parameters<
 >[0]["ctx"]["db"];
 
 export function gameMasterListInputSchema() {
-	return z.object({ includeArchived: z.boolean().optional() }).optional();
+	return z.strictObject({ includeArchived: z.boolean().optional() }).optional();
 }
 
 export function compareBuiltinFirst(

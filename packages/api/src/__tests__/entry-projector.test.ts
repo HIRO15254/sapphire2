@@ -443,7 +443,7 @@ describe("projectEntry: session_end (cash)", () => {
 		expect(projection.detail).toEqual({ evDiff: 0, kind: "cash" });
 	});
 
-	it("sums one asset's cash-outs as the end stack and leaves it unknown when they span assets", () => {
+	it("sums one asset's cash-outs as the end stack and leaves it unknown when they span assets (C-PROJECTION-CASH-END-STACK)", () => {
 		const endWith = (payments: Record<string, unknown>[]) =>
 			onlySession(
 				projectEntry(

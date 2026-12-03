@@ -201,7 +201,7 @@ const placesResponseSchema = z.object({
 
 export const locationRouter = router({
 	resolveLink: paidProcedure
-		.input(z.object({ url: z.string().url() }))
+		.input(z.strictObject({ url: z.string().url() }))
 		.mutation(async ({ input }) => {
 			if (!isGoogleMapsUrl(input.url)) {
 				throw new TRPCError({
@@ -224,7 +224,7 @@ export const locationRouter = router({
 			return coords;
 		}),
 	search: paidProcedure
-		.input(z.object({ query: z.string().min(1).max(200) }))
+		.input(z.strictObject({ query: z.string().min(1).max(200) }))
 		.mutation(async ({ ctx, input }) => {
 			if (!ctx.googleMapsApiKey) {
 				throw new TRPCError({

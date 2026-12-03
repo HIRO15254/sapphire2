@@ -43,16 +43,16 @@ interface TagWriteInput {
 
 export const tagNameSchema = z.string().trim().min(1).max(50);
 
-export const tagCreateInputSchema = z.object({ name: tagNameSchema });
+export const tagCreateInputSchema = z.strictObject({ name: tagNameSchema });
 
-export const tagUpdateInputSchema = z.object({
+export const tagUpdateInputSchema = z.strictObject({
 	id: idSchema,
 	name: tagNameSchema,
 });
 
-export const tagIdInputSchema = z.object({ id: idSchema });
+export const tagIdInputSchema = z.strictObject({ id: idSchema });
 
-export const tagReorderInputSchema = z.object({
+export const tagReorderInputSchema = z.strictObject({
 	ids: z
 		.array(z.string().min(1))
 		.max(MAX_TAGS_PER_KIND)

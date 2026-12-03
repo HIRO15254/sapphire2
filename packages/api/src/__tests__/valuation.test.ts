@@ -143,7 +143,7 @@ describe("valueEntries: conversion paths", () => {
 	});
 });
 
-describe("valueEntries: rate orientation", () => {
+describe("valueEntries: rate orientation (C-VALUATION-RATE-ORIENTATION)", () => {
 	const usdLine = line("e", "usd", 10, { second: 200 });
 	it.each([
 		{

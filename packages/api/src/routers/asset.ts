@@ -84,21 +84,21 @@ const assetDescription = z.string().max(50_000);
 const assetKind = z.enum(ASSET_KINDS);
 const assetDecimals = z.number().int().min(0).max(ASSET_MAX_DECIMALS);
 
-export const assetIdInputSchema = z.object({ id: z.string().min(1) });
+export const assetIdInputSchema = z.strictObject({ id: z.string().min(1) });
 
 export const assetListInputSchema = z
-	.object({ includeArchived: z.boolean().optional() })
+	.strictObject({ includeArchived: z.boolean().optional() })
 	.optional();
 
 const ASSET_MAX_INITIAL_RATES = 50;
 
-const initialRate = z.object({
+const initialRate = z.strictObject({
 	quoteAssetId: z.string().min(1),
 	rateDen: assetRateTermSchema,
 	rateNum: assetRateTermSchema,
 });
 
-export const assetCreateInputSchema = z.object({
+export const assetCreateInputSchema = z.strictObject({
 	decimals: assetDecimals.default(0),
 	description: assetDescription.optional(),
 	initialRates: z
@@ -115,7 +115,7 @@ export const assetCreateInputSchema = z.object({
 	unit: assetUnit.optional(),
 });
 
-export const assetUpdateInputSchema = z.object({
+export const assetUpdateInputSchema = z.strictObject({
 	decimals: assetDecimals.optional(),
 	description: assetDescription.nullable().optional(),
 	id: z.string().min(1),

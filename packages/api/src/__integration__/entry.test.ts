@@ -103,6 +103,35 @@ describe("entry API on D1", () => {
 		]);
 	});
 
+	test("rejects a manual day whose time is not within two days of its local date", async ({
+		api,
+	}) => {
+		const { rule } = await setup(api);
+		const day = (startedAt: number) => ({
+			kind: "cash" as const,
+			playedOn: "2026-09-01",
+			playSessions: [
+				{
+					endState: "cashed_out" as const,
+					localDate: "2026-09-01",
+					payments: [],
+					startedAt,
+				},
+			],
+			rule,
+		});
+		await expect(
+			api.alice.entry.create(day(Date.UTC(2025, 8, 1) / 1000))
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		await expect(
+			api.alice.entry.create(day(SEP_1 - 2 * DAY - 1))
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		expect(await api.db.select().from(entry)).toEqual([]);
+		await expect(
+			api.alice.entry.create(day(SEP_1 + 3 * DAY - 1))
+		).resolves.toMatchObject({ playedOn: "2026-09-01" });
+	});
+
 	test("a two-day cash entry round-trips, keeps a day with its hands across an edit, and an inverse update restores it", async ({
 		api,
 	}) => {
@@ -822,14 +851,15 @@ describe("entry API on D1", () => {
 			tagIds.push(tag.id);
 		}
 		const perDay = MAX_ENTRY_PAYMENTS / MAX_ENTRY_PLAY_SESSIONS;
+		const JAN_1 = Date.UTC(2026, 0, 1) / 1000;
 		const days = (ids: (string | undefined)[]) =>
 			ids.map((id, index) => ({
-				endedAt: SEP_1 + index * DAY + 3600,
+				endedAt: JAN_1 + index * DAY + 3600,
 				endStack: index === ids.length - 1 ? undefined : 1000,
 				endState:
 					index === ids.length - 1 ? ("busted" as const) : ("bagged" as const),
 				id,
-				localDate: new Date((SEP_1 + index * DAY) * 1000)
+				localDate: new Date((JAN_1 + index * DAY) * 1000)
 					.toISOString()
 					.slice(0, 10),
 				payments: Array.from({ length: perDay }, (_, n) => ({
@@ -838,12 +868,12 @@ describe("entry API on D1", () => {
 					quantity: n + 1,
 					role: "chip_purchase" as const,
 				})),
-				startedAt: SEP_1 + index * DAY,
+				startedAt: JAN_1 + index * DAY,
 			}));
 		const created = api.meteredCaller("alice");
 		const entryOutput = await created.caller.entry.create({
 			kind: "tournament",
-			playedOn: "2026-09-01",
+			playedOn: "2026-01-01",
 			playSessions: days(
 				Array.from({ length: MAX_ENTRY_PLAY_SESSIONS }, () => undefined)
 			),

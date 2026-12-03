@@ -36,7 +36,7 @@ async function selectSetting(db: Db, userId: string) {
 	return found ?? { baseAssetId: null, timeZone: null };
 }
 
-export const userSettingUpdateInputSchema = z.object({
+export const userSettingUpdateInputSchema = z.strictObject({
 	baseAssetId: z.string().min(1).nullable().optional(),
 	timeZone: z
 		.string()

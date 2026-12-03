@@ -8,7 +8,6 @@ import {
 	createChainableMockDb,
 	expectAccepts,
 	expectRejects,
-	getInputSchema,
 } from "./test-utils";
 
 type Rows = Record<string, unknown>[];
@@ -97,13 +96,10 @@ describe("gameGroup.create input validation", () => {
 	});
 
 	it("rejects a builtinKey supplied in the input (immutable, not settable)", () => {
-		const schema = getInputSchema(appRouter.gameGroup.create);
-		const parsed = schema.safeParse({
+		expectRejects(appRouter.gameGroup.create, {
 			builtinKey: "limit",
 			label: "My Group",
-		}) as unknown as { data?: Record<string, unknown>; success: boolean };
-		expect(parsed.success).toBe(true);
-		expect(parsed.data?.builtinKey).toBeUndefined();
+		});
 	});
 });
 
@@ -143,14 +139,11 @@ describe("gameGroup.update input validation", () => {
 		});
 	});
 
-	it("strips a builtinKey supplied in the input (immutable)", () => {
-		const schema = getInputSchema(appRouter.gameGroup.update);
-		const parsed = schema.safeParse({
+	it("rejects a builtinKey supplied in the input (immutable)", () => {
+		expectRejects(appRouter.gameGroup.update, {
 			builtinKey: "stud",
 			id: "grp-1",
-		}) as unknown as { data?: Record<string, unknown>; success: boolean };
-		expect(parsed.success).toBe(true);
-		expect(parsed.data?.builtinKey).toBeUndefined();
+		});
 	});
 });
 

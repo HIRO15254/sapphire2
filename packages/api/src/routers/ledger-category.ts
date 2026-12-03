@@ -57,18 +57,20 @@ async function runCategoryNameWrite<T>(write: () => Promise<T>): Promise<T> {
 const categoryName = z.string().trim().min(1).max(100);
 const categoryIcon = iconNameSchema.nullable().optional();
 
-export const ledgerCategoryIdInputSchema = z.object({ id: z.string().min(1) });
+export const ledgerCategoryIdInputSchema = z.strictObject({
+	id: z.string().min(1),
+});
 
 export const ledgerCategoryListInputSchema = z
-	.object({ includeArchived: z.boolean().optional() })
+	.strictObject({ includeArchived: z.boolean().optional() })
 	.optional();
 
-export const ledgerCategoryCreateInputSchema = z.object({
+export const ledgerCategoryCreateInputSchema = z.strictObject({
 	icon: categoryIcon,
 	name: categoryName,
 });
 
-export const ledgerCategoryUpdateInputSchema = z.object({
+export const ledgerCategoryUpdateInputSchema = z.strictObject({
 	icon: categoryIcon,
 	id: z.string().min(1),
 	name: categoryName,
