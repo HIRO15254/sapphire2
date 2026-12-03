@@ -49,6 +49,41 @@ describe("resolveMcpAuthorizeRedirect", () => {
 		expect(params.get("code_challenge_method")).toBe("S256");
 	});
 
+	it("forwards the provider's other authorize parameters, such as the DPoP binding and claims", () => {
+		const extra = {
+			acr_values: "0",
+			claims: '{"id_token":{"email":{"essential":true}}}',
+			display: "touch",
+			dpop_jkt: "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+			id_token_hint: "eyJhbGciOiJSUzI1NiJ9.e30.sig",
+			login_hint: "user@example.com",
+			ui_locales: "ja en",
+		};
+		const url = resolveMcpAuthorizeRedirect(
+			SERVER,
+			`${OAUTH_SEARCH}&${new URLSearchParams(extra)}`
+		);
+		const params = new URL(url ?? "").searchParams;
+		for (const [key, value] of Object.entries(extra)) {
+			expect(params.get(key)).toBe(value);
+		}
+	});
+
+	it("drops login from prompt so the resumed authorize does not send the user back to sign in", () => {
+		const only = new URL(
+			resolveMcpAuthorizeRedirect(SERVER, `${OAUTH_SEARCH}&prompt=login`) ?? ""
+		).searchParams;
+		expect(only.has("prompt")).toBe(false);
+
+		const combined = new URL(
+			resolveMcpAuthorizeRedirect(
+				SERVER,
+				`${OAUTH_SEARCH}&prompt=login+consent`
+			) ?? ""
+		).searchParams;
+		expect(combined.get("prompt")).toBe("consent");
+	});
+
 	it("drops unknown parameters instead of forwarding them", () => {
 		const url = resolveMcpAuthorizeRedirect(
 			SERVER,
