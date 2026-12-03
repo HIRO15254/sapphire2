@@ -11,7 +11,6 @@ import {
 import { AssetFormSheet } from "@/features/assets/components/asset-form-sheet";
 import { LedgerSheet } from "@/features/assets/components/ledger-sheet";
 import {
-	EmptyBlock,
 	ListCard,
 	ListRow,
 	ListSection,
@@ -23,6 +22,12 @@ import { PageHeader } from "@/shared/components/page-header";
 import { LoadErrorState } from "@/shared/components/query-state";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import {
+	Empty,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from "@/shared/components/ui/empty";
 import { IconButton } from "@/shared/components/ui/icon-button";
 import { Spinner } from "@/shared/components/ui/spinner";
 import { useAssetsPage } from "./use-assets-page";
@@ -137,10 +142,14 @@ export function AssetsPage() {
 					</div>
 				) : (
 					<div className="flex flex-col items-center gap-1 pt-8 pb-2">
-						<EmptyBlock
-							icon={<IconWallet aria-hidden />}
-							title="No assets yet"
-						/>
+						<Empty>
+							<EmptyHeader>
+								<EmptyMedia>
+									<IconWallet aria-hidden />
+								</EmptyMedia>
+								<EmptyTitle>No assets yet</EmptyTitle>
+							</EmptyHeader>
+						</Empty>
 						<Button onClick={onNewAsset} size="xl" type="button">
 							<IconPlus aria-hidden />
 							Add asset

@@ -183,7 +183,7 @@ Preview and dev Workers never receive a production secret: `preview-deploy.yml` 
 
 | Secret Name | Required | Description |
 |---|---|---|
-| `PREVIEW_BETTER_AUTH_SECRET` | Yes | A value distinct from the production `BETTER_AUTH_SECRET`, generated the same way. Without it the "Set Worker secrets" step fails |
+| `PREVIEW_BETTER_AUTH_SECRET` | Yes | A value distinct from the production `BETTER_AUTH_SECRET`, generated the same way. Without it the "Deploy Worker with its secrets" step fails |
 | `PREVIEW_GOOGLE_CLIENT_ID` / `PREVIEW_GOOGLE_CLIENT_SECRET` | No | A Google OAuth client for non-production. Without it the Worker does not register the Google provider and the Google button fails |
 | `PREVIEW_DISCORD_CLIENT_ID` / `PREVIEW_DISCORD_CLIENT_SECRET` | No | A Discord OAuth application for non-production. Without it the Worker does not register the Discord provider and the Discord button fails |
 | `PREVIEW_OPENAI_API_KEY` | No | A key from a separate OpenAI project with a hard budget. Without it AI extraction returns its missing-key error and icon suggestions fall back to local matching |

@@ -92,7 +92,9 @@ describe("review trailer carrying findings", () => {
 			verdict: "approve",
 		});
 		expect(
-			extractReviewTrailer(`### レビュー結果\n<!-- pr-review: ${trailer} -->`)
+			extractReviewTrailer(
+				`### レビュー結果\n\`\`\`pr-review\n${trailer}\n\`\`\``
+			)
 		).toBe(trailer);
 	});
 });

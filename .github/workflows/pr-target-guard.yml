@@ -5,6 +5,9 @@ on:
     branches: [ main ]
     types: [ opened, reopened, edited, synchronize ]
 
+permissions:
+  contents: read
+
 jobs:
   pr-target-guard:
     runs-on: ubuntu-latest

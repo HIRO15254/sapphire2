@@ -183,7 +183,7 @@ bunx wrangler d1 create sapphire2-db
 
 | Secret 名 | 必須 | 説明 |
 |---|---|---|
-| `PREVIEW_BETTER_AUTH_SECRET` | はい | 本番の `BETTER_AUTH_SECRET` とは別の値を同じ方法で生成する。未設定だと「Set Worker secrets」の step が失敗する |
+| `PREVIEW_BETTER_AUTH_SECRET` | はい | 本番の `BETTER_AUTH_SECRET` とは別の値を同じ方法で生成する。未設定だと「Deploy Worker with its secrets」の step が失敗する |
 | `PREVIEW_GOOGLE_CLIENT_ID` / `PREVIEW_GOOGLE_CLIENT_SECRET` | いいえ | 非本番用の Google OAuth クライアント。未設定なら Worker は Google の provider を登録せず、Google のボタンは失敗する |
 | `PREVIEW_DISCORD_CLIENT_ID` / `PREVIEW_DISCORD_CLIENT_SECRET` | いいえ | 非本番用の Discord OAuth アプリケーション。未設定なら Worker は Discord の provider を登録せず、Discord のボタンは失敗する |
 | `PREVIEW_OPENAI_API_KEY` | いいえ | hard budget を付けた別の OpenAI プロジェクトのキー。未設定なら AI 抽出は missing-key エラーを返し、アイコン候補はローカルの照合に戻る |

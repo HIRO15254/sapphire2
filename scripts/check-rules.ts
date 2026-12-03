@@ -11,6 +11,7 @@ import {
 	type SourceFile,
 	UNTESTED_CONTRACTS,
 } from "./contract-ids";
+import { workflowPrivilegeProblems } from "./workflow-privilege";
 
 interface Check {
 	cwd?: string;
@@ -635,6 +636,23 @@ for (const [i, path] of NON_PRODUCTION_WORKFLOWS.entries()) {
 	}
 }
 
+const privilegeHits: string[] = [];
+for (const glob of ["workflows/*.{yml,yaml}", "actions/**/action.{yml,yaml}"]) {
+	// biome-ignore lint/performance/noAwaitInLoops: Sequential scans keep the diagnostic order stable.
+	for await (const scannedPath of new Glob(glob).scan({
+		cwd: ".github",
+		dot: true,
+	})) {
+		const path = normalizeRulePath(`.github/${scannedPath}`);
+		privilegeHits.push(
+			...workflowPrivilegeProblems({
+				path,
+				text: await readFile(path, "utf8"),
+			})
+		);
+	}
+}
+
 if (productionSecretsInNonProduction.length > 0) {
 	failed = true;
 	console.error(
@@ -642,6 +660,19 @@ if (productionSecretsInNonProduction.length > 0) {
 	);
 	console.error("  rule: docs/deploy.md (Repository Secrets, SA2-507)");
 	for (const hit of productionSecretsInNonProduction) {
+		console.error(`  ${hit}`);
+	}
+}
+
+if (privilegeHits.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: workflow without least privilege — top-level permissions, SHA-pinned actions, and concurrency plus an actor condition on write jobs"
+	);
+	console.error(
+		"  rule: docs/design/testing-and-tooling.md (Workflow privileges, SA2-669)"
+	);
+	for (const hit of privilegeHits) {
 		console.error(`  ${hit}`);
 	}
 }
