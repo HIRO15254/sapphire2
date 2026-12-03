@@ -20,7 +20,13 @@ vi.mock("@/shared/components/ui/drawer", async () => {
 describe("FormSheet", () => {
 	it("renders the title in an sr-only DrawerTitle plus a visible header label", () => {
 		render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="Edit currency">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="Edit currency"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -31,7 +37,13 @@ describe("FormSheet", () => {
 
 	it("renders an X cancel button on the left", () => {
 		render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -40,7 +52,13 @@ describe("FormSheet", () => {
 
 	it("renders a checkmark Save button targeting the external form id", () => {
 		render(
-			<FormSheet formId="my-form" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="my-form"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -53,6 +71,7 @@ describe("FormSheet", () => {
 		render(
 			<FormSheet
 				formId="x"
+				isLoading={false}
 				isSaveDisabled
 				onOpenChange={vi.fn()}
 				open
@@ -66,7 +85,13 @@ describe("FormSheet", () => {
 
 	it("keeps Save enabled when loading and save guard are both false", () => {
 		render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -95,7 +120,13 @@ describe("FormSheet", () => {
 		const user = userEvent.setup();
 		const onOpenChange = vi.fn();
 		render(
-			<FormSheet formId="x" onOpenChange={onOpenChange} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={onOpenChange}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -107,7 +138,13 @@ describe("FormSheet", () => {
 	it("passes dismissible={false} to the underlying Drawer (no swipe-down, no overlay tap)", () => {
 		drawerSpy.mockClear();
 		render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -120,7 +157,13 @@ describe("FormSheet", () => {
 
 	it("does not render a drag handle (handle would mislead given dismissible=false)", () => {
 		const { container } = render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>body</div>
 			</FormSheet>
 		);
@@ -131,7 +174,13 @@ describe("FormSheet", () => {
 
 	it("renders the body children", () => {
 		render(
-			<FormSheet formId="x" onOpenChange={vi.fn()} open title="t">
+			<FormSheet
+				formId="x"
+				isLoading={false}
+				onOpenChange={vi.fn()}
+				open
+				title="t"
+			>
 				<div>form body content</div>
 			</FormSheet>
 		);

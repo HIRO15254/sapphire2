@@ -51,6 +51,20 @@ const CHECKS: Check[] = [
 		rule: ".claude/rules/web-theme.md",
 	},
 	{
+		excludePath: /__tests__|\.test\.|shared\/hooks\/use-media-query\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "matchMedia outside useMediaQuery — read media queries through shared/hooks/use-media-query.ts",
+		pattern: /\bmatchMedia\s*\(/u,
+		rule: "docs/design/web-platform.md (SA2-545)",
+	},
+	{
+		excludePath: /__tests__|\.test\.|shared\/hooks\/use-is-desktop\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "raw min-width media query — decide the desktop layout with useIsDesktop",
+		pattern: /\(\s*min-width\s*:/u,
+		rule: "docs/design/web-platform.md (SA2-545)",
+	},
+	{
 		excludePath: /__tests__|\.test\./u,
 		globs: ["apps/web/src/**/*.tsx"],
 		name: '<input type="number"> — use type="text" inputMode="numeric"',

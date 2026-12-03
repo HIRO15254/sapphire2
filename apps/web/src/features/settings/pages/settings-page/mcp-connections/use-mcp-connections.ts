@@ -1,8 +1,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useUndoableMutation } from "@/shared/hooks/use-undoable-mutation";
+import { trpcErrorCode } from "@/shared/lib/query-failure";
 import { invalidateTargets } from "@/utils/optimistic-update";
-import { trpc } from "@/utils/trpc";
+import { trpc, trpcClient } from "@/utils/trpc";
+
+type RevokeInput = Parameters<typeof trpcClient.mcpConnection.revoke.mutate>[0];
+
+async function revokeConnection(input: RevokeInput) {
+	try {
+		return await trpcClient.mcpConnection.revoke.mutate(input);
+	} catch (error) {
+		if (trpcErrorCode(error) === "FORBIDDEN") {
+			return { clientId: input.clientId };
+		}
+		throw error;
+	}
+}
 
 export function useMcpConnections() {
 	const queryClient = useQueryClient();
@@ -12,13 +26,20 @@ export function useMcpConnections() {
 	>(null);
 
 	const revokeMutation = useUndoableMutation(
-		trpc.mcpConnection.revoke.mutationOptions({
-			onSettled: () =>
-				invalidateTargets(queryClient, [
-					{ queryKey: trpc.mcpConnection.list.queryKey() },
-				]),
-		}),
-		{ destructive: true, message: "Client disconnected" }
+		{
+			...trpc.mcpConnection.revoke.mutationOptions({
+				onSettled: () =>
+					invalidateTargets(queryClient, [
+						{ queryKey: trpc.mcpConnection.list.queryKey() },
+					]),
+			}),
+			mutationFn: revokeConnection,
+		},
+		{
+			destructive: true,
+			failureTitle: "Couldn't disconnect",
+			message: "Client disconnected",
+		}
 	);
 
 	const onRevoke = async () => {

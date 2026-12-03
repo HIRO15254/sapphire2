@@ -14,7 +14,7 @@ export function TagNameForm({
 	defaultName?: string;
 	formId: string;
 	label?: string;
-	onSubmit: (name: string) => void;
+	onSubmit: (name: string) => void | Promise<void>;
 }) {
 	const {
 		form,

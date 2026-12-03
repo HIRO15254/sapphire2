@@ -23,3 +23,17 @@ test("directs desktop users to the supported mobile experience after login", asy
 		)
 	).toBeVisible();
 });
+
+test("lets a desktop user sign out from the blocker", async ({
+	page,
+	account,
+}) => {
+	await signIn(page, account);
+	await expect(page.getByText(`Signed in as ${account.email}`)).toBeVisible();
+
+	await page.getByRole("button", { exact: true, name: "Sign out" }).click();
+
+	await expect(page).toHaveURL((url) => url.pathname === "/login");
+	await page.goto("/");
+	await expect(page).toHaveURL((url) => url.pathname === "/login");
+});

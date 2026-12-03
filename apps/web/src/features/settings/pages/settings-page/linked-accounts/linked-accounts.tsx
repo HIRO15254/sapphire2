@@ -237,7 +237,6 @@ export function LinkedAccounts() {
 			<FormSheet
 				formId={SET_PASSWORD_FORM_ID}
 				isLoading={isSetPasswordSubmitting}
-				isSaveDisabled={isSetPasswordSubmitting}
 				onOpenChange={onSetPasswordSheetOpenChange}
 				open={isSetPasswordOpen}
 				title="Set a password"

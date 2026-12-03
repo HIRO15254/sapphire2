@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { FieldSeparator } from "@/shared/components/ui/field";
 
@@ -6,6 +6,7 @@ interface AuthFormLayoutProps {
 	alert?: ReactNode;
 	children: ReactNode;
 	description: string;
+	headingRef?: Ref<HTMLHeadingElement>;
 	isBusy: boolean;
 	onSwitchMode: () => void;
 	providers: ReactNode;
@@ -18,6 +19,7 @@ export function AuthFormLayout({
 	alert,
 	children,
 	description,
+	headingRef,
 	isBusy,
 	onSwitchMode,
 	providers,
@@ -31,7 +33,11 @@ export function AuthFormLayout({
 				<span className="font-semibold tracking-[var(--tracking-heading)] text-[length:var(--m-text-title)]">
 					Sapphire 2
 				</span>
-				<h1 className="m-0 leading-[1.25] font-semibold tracking-[var(--tracking-heading)] text-[length:var(--m-text-title-lg)]">
+				<h1
+					className="m-0 leading-[1.25] font-semibold tracking-[var(--tracking-heading)] text-[length:var(--m-text-title-lg)] outline-none"
+					ref={headingRef}
+					tabIndex={-1}
+				>
 					{title}
 				</h1>
 				<p className="text-muted-foreground m-0 leading-normal">
