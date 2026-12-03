@@ -3,6 +3,7 @@ import {
 	createContextFactory,
 	type PaidApiRateLimiter,
 } from "@sapphire2/api/context";
+import { TRPC_MAX_BODY_BYTES } from "@sapphire2/api/lib/request-limits";
 import { appRouter } from "@sapphire2/api/routers/index";
 import { createAuth, hashMcpAccessToken } from "@sapphire2/auth";
 import { createDb } from "@sapphire2/db";
@@ -14,16 +15,20 @@ import {
 	createSapphireMcpHandler,
 	renderConsentHtml,
 } from "@sapphire2/mcp";
+import {
+	TRPC_ERROR_CODES_BY_KEY,
+	type TRPCErrorResponse,
+} from "@trpc/server/rpc";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { buildAuthOptions } from "./auth-options";
 import {
+	destinationHostFrom,
 	forceConsentPrompt,
 	isAuthorizePath,
 	parseConsentPageQuery,
-	redirectHostsFrom,
 } from "./oauth-consent";
 import {
 	exceedsRedirectUriLimit,
@@ -31,6 +36,11 @@ import {
 	REGISTRATION_MAX_BODY_BYTES,
 	REGISTRATION_MAX_REDIRECT_URIS,
 } from "./oauth-registration";
+import {
+	parseSetPasswordRequest,
+	SET_PASSWORD_SUCCESS,
+	setPasswordFailureFrom,
+} from "./set-password";
 
 interface Env {
 	BETTER_AUTH_SECRET: string;
@@ -101,13 +111,25 @@ app.post("/api/auth/set-password", async (c) => {
 	) {
 		return c.text("Forbidden", 403);
 	}
-	const db = createDb(c.env.DB);
-	const auth = createAuth(db, buildAuthOptions(c.env, db));
-	const result = await auth.api.setPassword({
-		body: await c.req.json(),
-		headers: c.req.raw.headers,
-	});
-	return c.json(result);
+	try {
+		const request = parseSetPasswordRequest(await c.req.text());
+		if (!request.success) {
+			return c.json(request.failure.body, request.failure.status);
+		}
+		const db = createDb(c.env.DB);
+		const auth = createAuth(db, buildAuthOptions(c.env, db));
+		await auth.api.setPassword({
+			body: request.data,
+			headers: c.req.raw.headers,
+		});
+		return c.json(SET_PASSWORD_SUCCESS, 200);
+	} catch (error) {
+		const failure = setPasswordFailureFrom(error);
+		if (failure.status === 500) {
+			console.error("[set-password] request failed", error);
+		}
+		return c.json(failure.body, failure.status);
+	}
 });
 
 app.use("/api/auth/*", (c, next) => {
@@ -174,7 +196,7 @@ app.get("/oauth/consent", async (c) => {
 		return c.text("Missing consent request parameters", 400);
 	}
 	let clientName = "";
-	let redirectHosts: string[] = [];
+	let destinationHost: string | null = null;
 	try {
 		const db = createDb(c.env.DB);
 		const rows = await db
@@ -186,10 +208,13 @@ app.get("/oauth/consent", async (c) => {
 			.where(eq(oauthClient.clientId, query.clientId))
 			.limit(1);
 		clientName = rows[0]?.name ?? "";
-		redirectHosts = redirectHostsFrom(rows[0]?.redirectUris);
+		destinationHost = destinationHostFrom(
+			rows[0]?.redirectUris,
+			query.redirectUri
+		);
 	} catch {
 		clientName = "";
-		redirectHosts = [];
+		destinationHost = null;
 	}
 	const nonce = btoa(
 		String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))
@@ -203,12 +228,28 @@ app.get("/oauth/consent", async (c) => {
 	return c.html(
 		renderConsentHtml({
 			clientName,
+			destinationHost,
 			nonce,
 			oauthQuery: query.oauthQuery,
-			redirectHosts,
 		})
 	);
 });
+
+const trpcBodyLimit = bodyLimit({
+	maxSize: TRPC_MAX_BODY_BYTES,
+	onError: (c) => {
+		const response: TRPCErrorResponse = {
+			error: {
+				code: TRPC_ERROR_CODES_BY_KEY.PAYLOAD_TOO_LARGE,
+				data: { code: "PAYLOAD_TOO_LARGE", httpStatus: 413 },
+				message: `Request body exceeds ${TRPC_MAX_BODY_BYTES} bytes`,
+			},
+		};
+		return c.json(response, 413);
+	},
+});
+
+app.use("/trpc/*", trpcBodyLimit);
 
 app.use("/trpc/*", async (c, next) => {
 	if (
