@@ -27,7 +27,7 @@ Exactly one mode is required; combining them is `BAD_REQUEST`.
 
 ## Units
 
-- **1 bb** exists only for a cash entry whose rule lineup has exactly one game group and a positive `blind2`, and whose real currency lines are all in `entry.asset_id`; the P/L in that asset is divided by `blind2`. Anything else is counted in `unavailableNormalizationEntryCount`. `C-STATS-BB-UNIT`
+- **1 bb** exists only for a cash entry whose rule lineup has exactly one game group and a positive `blind2`, and whose real currency lines are all in `entry.asset_id`; the P/L in that asset is divided by `blind2`. Both are in the asset's smallest unit ([data model](data-model.md) §12.3), so the division needs no decimals correction. Anything else is counted in `unavailableNormalizationEntryCount`. `C-STATS-BB-UNIT`
 - **1 bi** is the tournament's **first** `buy_in` line (by `occurredAt`, then id) plus the fee paired with it: the fee with the same event, else the same price on the same play session without a different event, else the earliest unpaired fee on the same play session. Re-entries, their fees and add-ons are not part of the unit — they are still money paid, so they stay in ROI. When the unit and the real currency lines share one currency asset the bi is native; otherwise both are converted with the base (the valuation base, else the user's base). An item-only initial payment requires conversion to a currency base. Conversion failure or a non-positive unit makes the entry unavailable.
 - **ROI** = Σ tournament P/L ÷ Σ tournament buy-in × 100, over tournaments only; `null` when the denominator is 0 and in normalized mode.
 - **ITM** is a tournament with a `prize` line; a bounty alone is not ITM. `winRate` and `itmRate` are percentages on a 0–100 scale, or `null` when their denominator is zero.
@@ -66,7 +66,7 @@ The EV figures come from `entry.ev_diff` on cash entries. They are `null` until 
 | `groupBy` | Key |
 |---|---|
 | `room` | room id, or `none` |
-| `stakes` | `<gameGroupId>:<blind1>/<blind2>/<blind3>/<ante>/<anteType>`; a multi-group lineup is `multi-group`, every tournament is `tournament`. `C-STATS-STAKES-KEY` |
+| `stakes` | `<gameGroupId>:<blind1>/<blind2>/<blind3>/<ante>/<anteType>`, followed by `:<assetId>` when the entry has a table asset, so equal stakes in different assets stay apart (the label adds the asset name); a multi-group lineup is `multi-group`, every tournament is `tournament`. `C-STATS-STAKES-KEY` |
 | `kind` | `cash` / `tournament` |
 | `dayOfWeek` | `0`–`6` (Sunday = 0) from `played_on` |
 | `length` | `<1h`, `1-2h`, `2-4h`, `4-8h`, `8h+`, `unknown` |

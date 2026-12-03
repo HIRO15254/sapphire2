@@ -1,5 +1,6 @@
 import type { Database } from "@sapphire2/db";
 import type { EntryKind } from "@sapphire2/db/constants/entry";
+import { asset } from "@sapphire2/db/schema/asset";
 import {
 	entry,
 	entryCash,
@@ -100,7 +101,8 @@ function formatStake(stake: StakeValues): string {
 
 function cashStakesBucket(
 	stakes: (StakeValues & { gameGroupId: string })[],
-	lineup: LineupOutput | undefined
+	lineup: LineupOutput | undefined,
+	table: { assetId: string | null; assetName: string | null }
 ): StatsBucket {
 	const [only, ...rest] = stakes;
 	if (!only || rest.length > 0) {
@@ -114,10 +116,16 @@ function cashStakesBucket(
 		only.anteType,
 	].map((value) => value ?? "");
 	const groupName = lineup?.groups[0]?.name;
-	return {
-		key: `${only.gameGroupId}:${values.join("/")}`,
-		label: groupName ? `${groupName} ${formatStake(only)}` : formatStake(only),
-	};
+	const stake = groupName
+		? `${groupName} ${formatStake(only)}`
+		: formatStake(only);
+	const key = `${only.gameGroupId}:${values.join("/")}`;
+	return table.assetId === null
+		? { key, label: stake }
+		: {
+				key: `${key}:${table.assetId}`,
+				label: table.assetName ? `${stake} ${table.assetName}` : stake,
+			};
 }
 
 function populationConditions(userId: string, filter: StatsFilter): SQL[] {
@@ -187,6 +195,7 @@ async function selectPopulationRows(
 	const rows = await db
 		.select({
 			assetId: entry.assetId,
+			assetName: asset.name,
 			cashRuleId: entryCash.cashRuleId,
 			evDiff: entryCash.evDiff,
 			id: entry.id,
@@ -199,6 +208,10 @@ async function selectPopulationRows(
 			tournamentRuleId: entryTournament.tournamentRuleId,
 		})
 		.from(entry)
+		.leftJoin(
+			asset,
+			and(eq(asset.id, entry.assetId), eq(asset.userId, entry.userId))
+		)
 		.leftJoin(
 			room,
 			and(eq(room.id, entry.roomId), eq(room.userId, entry.userId))
@@ -350,7 +363,7 @@ export async function loadStatsPopulation(
 				bigBlind: cashBigBlind(cashRule),
 				evDiff: row.evDiff,
 				placement: null,
-				stakes: cashStakesBucket(cashRule.stakes, lineup),
+				stakes: cashStakesBucket(cashRule.stakes, lineup, row),
 				variant: variantBucket(lineup),
 			};
 		}

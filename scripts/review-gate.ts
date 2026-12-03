@@ -1,9 +1,4 @@
-import {
-	appendFileSync,
-	existsSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 export type GateEvent =
 	| "opened"
@@ -17,9 +12,9 @@ export interface ReviewState {
 	rounds: number;
 }
 
-export interface ReviewResult {
-	subtype: string;
-	trailer: string | null;
+export interface IssueComment {
+	author: string;
+	body: string;
 }
 
 export interface GateInput {
@@ -47,10 +42,14 @@ export type GateDecision =
 	  };
 
 export const STATE_MARKER = "<!-- pre-merge-review:state";
+export const STATE_AUTHOR = "github-actions[bot]";
+export const REVIEWER_AUTHOR = "claude[bot]";
 const MARKER_PATTERN = /<!-- pre-merge-review:state (?<payload>\{.*?\}) -->/u;
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
+const RUN_ID_PATTERN = /^\d+$/u;
 const DOC_FILE = /\.md$/u;
-const TRAILER_PATTERN = /<!-- pr-review: (?<payload>\{.*?\}) -->/gu;
+const TRAILER_PATTERN =
+	/^```pr-review[ \t]*\r?\n(?<payload>\{.*\})[ \t]*\r?\n```/gmu;
 const SUMMARY_HEADING_PATTERN = /^#{1,6}\s*レビュー結果/mu;
 
 function nextRound(state: ReviewState | null, reason: string): GateDecision {
@@ -110,9 +109,12 @@ export function decideReview(input: GateInput): GateDecision {
 	);
 }
 
-export function parseReviewState(commentBodies: string[]): ReviewState | null {
-	for (let i = commentBodies.length - 1; i >= 0; i -= 1) {
-		const match = MARKER_PATTERN.exec(commentBodies[i] ?? "");
+export function parseReviewState(comments: IssueComment[]): ReviewState | null {
+	const bodies = comments
+		.filter((comment) => comment.author === STATE_AUTHOR)
+		.map((comment) => comment.body);
+	for (let i = bodies.length - 1; i >= 0; i -= 1) {
+		const match = MARKER_PATTERN.exec(bodies[i] ?? "");
 		if (!match) {
 			continue;
 		}
@@ -158,33 +160,6 @@ export function renderStateComment(
 	].join("\n");
 }
 
-interface ResultEvent {
-	result: string;
-	subtype: string;
-}
-
-function collectResultEvents(node: unknown, found: ResultEvent[]): void {
-	if (Array.isArray(node)) {
-		for (const item of node) {
-			collectResultEvents(item, found);
-		}
-		return;
-	}
-	if (typeof node !== "object" || node === null) {
-		return;
-	}
-	const record = node as Record<string, unknown>;
-	if (record.type === "result") {
-		found.push({
-			result: typeof record.result === "string" ? record.result : "",
-			subtype: typeof record.subtype === "string" ? record.subtype : "",
-		});
-	}
-	for (const value of Object.values(record)) {
-		collectResultEvents(value, found);
-	}
-}
-
 function parseJson(text: string): unknown {
 	try {
 		return JSON.parse(text);
@@ -193,9 +168,9 @@ function parseJson(text: string): unknown {
 	}
 }
 
-export function extractReviewTrailer(finalMessage: string): string | null {
+export function extractReviewTrailer(summary: string): string | null {
 	let payload: string | null = null;
-	for (const match of finalMessage.matchAll(TRAILER_PATTERN)) {
+	for (const match of summary.matchAll(TRAILER_PATTERN)) {
 		const candidate = match.groups?.payload ?? "";
 		const parsed = parseJson(candidate);
 		if (
@@ -216,40 +191,19 @@ export function hasPublishedSummary(trackingComment: string): boolean {
 	);
 }
 
-export function formatPublishedOutputs(trackingComment: string): string {
-	return `is_published=${hasPublishedSummary(trackingComment)}\n`;
+export function readReviewTrailer(
+	comments: IssueComment[],
+	runId: string
+): string | null {
+	const runUrl = new RegExp(`/actions/runs/${runId}(?!\\d)`, "u");
+	const tracking = comments.findLast(
+		(comment) => comment.author === REVIEWER_AUTHOR && runUrl.test(comment.body)
+	);
+	return tracking ? extractReviewTrailer(tracking.body) : null;
 }
 
-export function parseReviewResult(log: string): ReviewResult {
-	const found: ResultEvent[] = [];
-	const whole = parseJson(log);
-	if (whole === undefined) {
-		for (const line of log.split("\n")) {
-			const value = parseJson(line.trim());
-			if (value !== undefined) {
-				collectResultEvents(value, found);
-			}
-		}
-	} else {
-		collectResultEvents(whole, found);
-	}
-	const last = found.at(-1);
-	if (!last) {
-		return { subtype: "", trailer: null };
-	}
-	return { subtype: last.subtype, trailer: extractReviewTrailer(last.result) };
-}
-
-export function formatSummaryOutputs(
-	hasLog: boolean,
-	result: ReviewResult
-): string {
-	return [
-		`has_log=${hasLog}`,
-		`has_summary=${result.trailer !== null}`,
-		`subtype=${result.subtype.replace(/\s+/gu, " ")}`,
-		"",
-	].join("\n");
+export function formatResultOutputs(trailer: string | null): string {
+	return `published=${trailer !== null}\ntrailer=${trailer ?? ""}\n`;
 }
 
 export function formatGithubOutputs(decision: GateDecision): string {
@@ -294,7 +248,7 @@ function decideCommand(): void {
 		GateInput,
 		"state"
 	> & {
-		stateComments: string[];
+		stateComments: IssueComment[];
 	};
 	const decision = decideReview({
 		...parsed,
@@ -314,27 +268,16 @@ function renderStateCommand(): void {
 	);
 }
 
-function summaryCommand(): void {
-	const runnerTemp = process.env.RUNNER_TEMP ?? ".";
-	const candidates = [
-		process.env.EXECUTION_FILE ?? "",
-		`${runnerTemp}/claude-execution-output.json`,
-	];
-	const logPath = candidates.find((path) => path !== "" && existsSync(path));
-	const result = logPath
-		? parseReviewResult(readFileSync(logPath, "utf8"))
-		: { subtype: "", trailer: null };
-	if (result.trailer !== null) {
-		writeFileSync(`${runnerTemp}/pr-review-trailer.json`, result.trailer);
+function resultCommand(): void {
+	const runId = requireEnv("RUN_ID");
+	if (!RUN_ID_PATTERN.test(runId)) {
+		console.error(`review-gate: RUN_ID ${runId} is not a run id`);
+		process.exit(1);
 	}
-	emitOutputs(formatSummaryOutputs(logPath !== undefined, result));
-}
-
-function publishedCommand(): void {
-	const path = process.env.TRACKING_COMMENT_FILE ?? "";
-	const body =
-		path !== "" && existsSync(path) ? readFileSync(path, "utf8") : "";
-	emitOutputs(formatPublishedOutputs(body));
+	const comments = JSON.parse(
+		readFileSync(requireEnv("COMMENTS_FILE"), "utf8")
+	) as IssueComment[];
+	emitOutputs(formatResultOutputs(readReviewTrailer(comments, runId)));
 }
 
 if (import.meta.main) {
@@ -343,12 +286,10 @@ if (import.meta.main) {
 		decideCommand();
 	} else if (command === "render-state") {
 		renderStateCommand();
-	} else if (command === "summary") {
-		summaryCommand();
-	} else if (command === "published") {
-		publishedCommand();
+	} else if (command === "result") {
+		resultCommand();
 	} else if (command === "last-sha") {
-		const comments = JSON.parse(requireEnv("STATE_COMMENTS")) as string[];
+		const comments = JSON.parse(requireEnv("STATE_COMMENTS")) as IssueComment[];
 		console.log(parseReviewState(comments)?.lastSha ?? "");
 	} else {
 		console.error(`review-gate: unknown command ${command}`);
