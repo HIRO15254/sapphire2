@@ -19,7 +19,7 @@ Worker は MCP エンドポイント（`/mcp`）と OAuth ディスカバリル�
 | **ローカル** | `bun run dev` | `wrangler dev`（Workers ローカルシミュレーション） |
 | **プレビュー** | PR 作成・同期・再オープン（fork の PR、`release/*` の PR、Markdown と `docs/` だけを変える PR を除く） | PR ごとに独立した Worker と D1、共有 Pages プロジェクトの PR ブランチへデプロイ |
 | **dev** | `dev` への push または workflow dispatch | Worker と Pages の URL は固定。D1 はデプロイごとに再作成してシード |
-| **本番** | GitHub Release 公開または workflow dispatch | CI 通過後に Worker + Pages をデプロイ |
+| **本番** | リリース PR のマージ後に `release.yml` が dispatch、または手動 dispatch | CI 通過とオーナーの `production` environment 承認の後に Worker + Pages をデプロイ |
 
 ## 2. 前提条件
 
@@ -216,7 +216,7 @@ Pages のデプロイまたはクリーンアップを行う全 workflow を更�
 
 ### 本番デプロイ
 
-`release.yml` が tag と GitHub Release を公開し、その tag を指定して `production-deploy.yml` を明示的に dispatch します。既定の `GITHUB_TOKEN` で作成した Release は別 workflow を再帰起動しないためです。`production-deploy.yml` は外部の `release: published` と手動 `workflow_dispatch` にも対応します。処理順は CI → マイグレーション → [データ監査](design/data-audits.md) → Worker デプロイ → Pages デプロイです。監査は `bun scripts/audit-data-model.ts --remote --database sapphire2-db` を実行し、手動で再実行することもできます。監査失敗時は両方のデプロイを停止します。
+`release.yml` が tag と GitHub Release を公開し、その tag を指定して `production-deploy.yml` を明示的に dispatch します。既定の `GITHUB_TOKEN` で作成した Release は別 workflow を再帰起動しないためです。再デプロイは手動の `workflow_dispatch` で行います。手で Release を公開してもデプロイされません（`release: published` トリガーはありません）。処理順は CI → 承認 → マイグレーション → [データ監査](design/data-audits.md) → Worker デプロイ → Pages デプロイです。マイグレーションのジョブは GitHub の environment `production` で動き、オーナーが実行を承認するまで待ちます（[agent workflow](design/agent-workflow.md#github-hiro15254sapphire2)）。監査は `bun scripts/audit-data-model.ts --remote --database sapphire2-db` を実行し、手動で再実行することもできます。監査失敗時は両方のデプロイを停止します。
 
 続いて `release.yml` は、[`scripts/release-linear-issues.ts`](../scripts/release-linear-issues.ts) でリリースに含まれる Linear の issue を Done から Released に移します。リリースの PR は、マージコミットが前回のタグから今回のリリースのマージまでの間にあるマージ済み PR です。issue は、その PR に Linear が紐付けたものです。移すのは Done の issue だけです。この step は失敗してもリリースを止めません。
 

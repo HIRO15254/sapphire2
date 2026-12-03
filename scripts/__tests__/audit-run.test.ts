@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { buildAuditCommand, isAuditAgent } from "../audit-run";
@@ -25,6 +27,16 @@ describe("buildAuditCommand", () => {
 		);
 		expect(buildAuditCommand("codex").input).toContain(
 			"Your agent name is codex."
+		);
+	});
+
+	it("passes Claude a readable deny list that blocks pushing and editing, which bypass mode still enforces", () => {
+		const { args } = buildAuditCommand("claude");
+		const settings = JSON.parse(
+			readFileSync(args[args.indexOf("--settings") + 1] ?? "", "utf8")
+		);
+		expect(settings.permissions.deny).toEqual(
+			expect.arrayContaining(["Edit", "Bash(git push*)"])
 		);
 	});
 });

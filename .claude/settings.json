@@ -4,15 +4,24 @@
   },
   "permissions": {
     "allow": [
-      "Bash(gh release create*)",
       "Bash(gh release view*)",
       "Bash(gh pr comment*)",
       "Bash(gh pr review*)",
       "Bash(bunx vitest *)"
     ],
     "deny": [
+      "Bash(gh release create*)",
+      "Bash(gh * release create*)",
       "Bash(gh pr merge*)",
+      "Bash(gh * pr merge*)",
       "Bash(gh pr ready*)",
+      "Bash(gh * pr ready*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *mergePullRequest*)",
+      "Bash(gh api *markPullRequestReadyForReview*)",
+      "Bash(gh api *enablePullRequestAutoMerge*)",
+      "mcp__github__merge_pull_request",
+      "mcp__github__update_pull_request",
       "Read(.dev.vars)",
       "Read(.dev.vars.*)",
       "Read(!.dev.vars.example)",

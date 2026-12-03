@@ -1,8 +1,6 @@
 name: Production Deploy
 
 on:
-  release:
-    types: [ published ]
   workflow_dispatch:
 
 concurrency:
@@ -21,6 +19,7 @@ jobs:
   db-migrate:
     needs: ci
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup

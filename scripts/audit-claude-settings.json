@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit",
+      "NotebookEdit",
+      "Bash(git commit*)",
+      "Bash(git push*)",
+      "Bash(gh pr *)",
+      "Bash(gh api *)",
+      "Bash(gh release *)",
+      "Bash(gh workflow *)",
+      "Bash(*wrangler*)",
+      "Bash(*migrate:remote*)"
+    ]
+  }
+}
