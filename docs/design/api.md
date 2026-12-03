@@ -462,7 +462,7 @@ Breakdown groups sort weekday numerically, length by the bucket order above, and
 
 ## 16. `gameGroup`
 
-`GameGroup = {id,userId,label,blind1Label,blind2Label,blind3Label,blind1Required:boolean,blind2Required:boolean,blind3Required:boolean,fixedAnteType:'none'|'all'|'bb'|null,builtinKey,archivedAt,createdAt,updatedAt}`. Label trimmed 1–30 characters; blind labels nullable, trimmed 1–20. Case-insensitive trimmed label uniqueness is within this master kind. Archived rows keep their label reservation. In all three game-master lists, `isReferenced` is the reference test that blocks `delete`, so the Games screen can offer "archive instead" before the user tries to delete.
+`GameGroup = {id,userId,label,blind1Label,blind2Label,blind3Label,blind1Required:boolean,blind2Required:boolean,blind3Required:boolean,fixedAnteType:'none'|'all'|'bb'|null,builtinKey,archivedAt,createdAt,updatedAt}`. Label trimmed 1–30 characters; blind labels nullable, trimmed 1–20. Case-insensitive trimmed label uniqueness is within this master kind. Archived rows keep their label reservation. In all three game-master lists, `isReferenced` is the reference test that blocks `delete`, so the Games screen disables Delete ("In use.") before the user tries to delete.
 
 | Procedure | Input | Output | Additional errors | MCP |
 | --- | --- | --- | --- | --- |
