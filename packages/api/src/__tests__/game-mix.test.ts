@@ -18,6 +18,7 @@ const GROUP_TABLE = getTableName(gameGroup);
 const VARIANT_TABLE = getTableName(gameVariant);
 const MIX_TABLE = getTableName(gameMix);
 const MIX_VARIANT_TABLE = "game_mix_variant";
+const LINEUP_TABLE = "game_lineup";
 const MAX_MIX_VARIANT_ROWS_PER_INSERT = 25;
 
 function flattenedWrites(
@@ -584,8 +585,13 @@ describe("gameMix normalized membership persistence", () => {
 		expect(result.find((mix) => mix.id === "mix-b")?.games).toEqual([
 			OWNED_VARIANT_1.id,
 		]);
-		expect(selectedTables).toEqual([MIX_TABLE, MIX_VARIANT_TABLE]);
+		expect(selectedTables).toEqual([
+			LINEUP_TABLE,
+			MIX_TABLE,
+			MIX_VARIANT_TABLE,
+		]);
 		expect(selectWhereParams).toEqual([
+			[],
 			[CUR_OWNER],
 			[CUR_OWNER, "mix-a", "mix-b"],
 		]);
