@@ -3,9 +3,13 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { useSignOut } from "@/shared/hooks/use-sign-out";
 import {
 	AUTH_UNREACHABLE_MESSAGE,
+	isSessionNotFresh,
 	runAuthRequest,
+	SIGN_IN_AGAIN_LABEL,
+	signInAgainMessage,
 } from "@/shared/lib/auth-request";
 import { sessionQueryOptions } from "@/shared/lib/session";
 
@@ -76,6 +80,7 @@ export function useLinkedAccounts() {
 		from: "/settings",
 	});
 	const { data: sessionState } = useQuery(sessionQueryOptions());
+	const { onSignOut } = useSignOut();
 	const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [isRefreshPending, setIsRefreshPending] = useState(false);
@@ -142,6 +147,14 @@ export function useLinkedAccounts() {
 		const outcome = await runAuthRequest(
 			authClient.unlinkAccount({ accountId: linked.id })
 		);
+		if (outcome.kind === "error" && isSessionNotFresh(outcome.error)) {
+			const label = providerLabel(providerId);
+			toast.error(`Couldn't unlink ${label}`, {
+				action: { label: SIGN_IN_AGAIN_LABEL, onClick: onSignOut },
+				description: signInAgainMessage(`unlink ${label}`),
+			});
+			return;
+		}
 		if (outcome.kind !== "ok") {
 			toast.error(`Couldn't unlink ${providerLabel(providerId)}`, {
 				description:

@@ -33,6 +33,10 @@ vi.mock("@tanstack/react-router", () => ({
 	useSearch: () => ({}),
 }));
 
+vi.mock("@/shared/hooks/use-sign-out", () => ({
+	useSignOut: () => ({ isSignOutPending: false, onSignOut: vi.fn() }),
+}));
+
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		$fetch: mocks.fetchSetPassword,

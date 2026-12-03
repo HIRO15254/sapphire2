@@ -241,6 +241,7 @@ for (const check of CHECKS) {
 
 const FEATURE_ROOT = "apps/web/src/features";
 const FEATURE_DEPENDENCIES: Record<string, string[]> = {
+	assets: [],
 	auth: [],
 	home: [],
 	more: [],
@@ -336,9 +337,6 @@ const MOCK_BOUNDARY_PATTERN =
 	/vi\.(?:mock|doMock)\(\s*["'`](?:[^"'`]*\/ui\/|vaul["'`]|@tanstack\/(?:react-)?query[\w-]*["'`])|as\s+unknown\s+as\s+QueryClient\b/gu;
 const MOCK_BOUNDARY_ALLOWLIST = new Set([
 	"apps/web/src/__tests__/authenticated-shell.test.tsx",
-	"apps/web/src/__tests__/home-route.test.tsx",
-	"apps/web/src/features/update-notes/components/update-notes-sheet/update-notes-sheet.test.tsx",
-	"apps/web/src/shared/components/authenticated-shell/online-status-bar/__tests__/use-online-status-bar.test.ts",
 	"apps/web/src/utils/__tests__/optimistic-update.test.ts",
 ]);
 
@@ -576,6 +574,44 @@ if (unscrubbedSeeds.length > 0) {
 	);
 	console.error("  rule: .claude/rules/db-migrations.md (SA2-458)");
 	for (const hit of unscrubbedSeeds) {
+		console.error(`  ${hit}`);
+	}
+}
+
+const PAID_API_CALL =
+	/new OpenAI\(|ctx\.openaiApiKey|ctx\.googleMapsApiKey|places\.googleapis\.com/u;
+const UNMETERED_PROCEDURE = /\b(?:protectedProcedure|publicProcedure)\b/u;
+const unmeteredPaidCalls: string[] = [];
+for await (const scannedPath of new Glob("packages/api/src/**/*.ts").scan(
+	"."
+)) {
+	const path = normalizeRulePath(scannedPath);
+	if (
+		IGNORED_DIRS.test(path) ||
+		/__tests__|__integration__|\.test\./u.test(path)
+	) {
+		continue;
+	}
+	const text = await readFile(path, "utf8");
+	if (!(PAID_API_CALL.test(text) && UNMETERED_PROCEDURE.test(text))) {
+		continue;
+	}
+	for (const [i, line] of text.split("\n").entries()) {
+		if (UNMETERED_PROCEDURE.test(line)) {
+			unmeteredPaidCalls.push(`${path}:${i + 1}: ${line.trim()}`);
+		}
+	}
+}
+
+if (unmeteredPaidCalls.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: router calls a billed external API without paidProcedure"
+	);
+	console.error(
+		"  rule: docs/design/ai-extraction.md (Paid API rate limit, SA2-465)"
+	);
+	for (const hit of unmeteredPaidCalls) {
 		console.error(`  ${hit}`);
 	}
 }
