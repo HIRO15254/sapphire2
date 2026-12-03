@@ -17,9 +17,9 @@ import {
 	updateHand,
 } from "../services/hand";
 
-export const handIdInputSchema = z.object({ id: idSchema });
+export const handIdInputSchema = z.strictObject({ id: idSchema });
 
-export const handListInputSchema = z.object({
+export const handListInputSchema = z.strictObject({
 	...pageCursorFields,
 	limit: z
 		.number()
@@ -30,7 +30,9 @@ export const handListInputSchema = z.object({
 	playSessionId: idSchema,
 });
 
-export const handUndoLastInputSchema = z.object({ playSessionId: idSchema });
+export const handUndoLastInputSchema = z.strictObject({
+	playSessionId: idSchema,
+});
 
 export const handRouter = router({
 	add: protectedProcedure

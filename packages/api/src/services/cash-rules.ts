@@ -43,7 +43,7 @@ const amount = z
 	.nullable()
 	.optional();
 export const cashRuleInputSchema = z
-	.object({
+	.strictObject({
 		game: gameInputSchema.optional(),
 		houseRules: z.string().max(50_000).nullable().optional(),
 		maxBuyIn: amount,

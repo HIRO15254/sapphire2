@@ -35,14 +35,14 @@ function requireOwnedRoom(updated: typeof room.$inferSelect | undefined) {
 	return updated;
 }
 
-export const roomIdInputSchema = z.object({ id: idSchema });
+export const roomIdInputSchema = z.strictObject({ id: idSchema });
 
 export const roomListInputSchema = z
-	.object({ includeArchived: z.boolean().optional() })
+	.strictObject({ includeArchived: z.boolean().optional() })
 	.optional();
 
 export const roomCreateInputSchema = z
-	.object({
+	.strictObject({
 		latitude: z.number().min(-90).max(90).nullable().optional(),
 		longitude: z.number().min(-180).max(180).nullable().optional(),
 		memo: memoSchema.optional(),
@@ -51,7 +51,7 @@ export const roomCreateInputSchema = z
 	.refine(coordinatesPaired, COORDINATES_PAIRED_ISSUE);
 
 export const roomUpdateInputSchema = z
-	.object({
+	.strictObject({
 		id: idSchema,
 		latitude: z.number().min(-90).max(90).nullable().optional(),
 		longitude: z.number().min(-180).max(180).nullable().optional(),

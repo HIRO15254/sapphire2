@@ -48,7 +48,7 @@ const dateRangeMessage = {
 };
 
 export const playerHandsInputSchema = z
-	.object({
+	.strictObject({
 		...playerHandScopeFields,
 		...pageCursorFields,
 		limit: z
@@ -61,7 +61,7 @@ export const playerHandsInputSchema = z
 	.refine(validDateRange, dateRangeMessage);
 
 export const playerHandStatsInputSchema = z
-	.object(playerHandScopeFields)
+	.strictObject(playerHandScopeFields)
 	.refine(validDateRange, dateRangeMessage);
 
 type PlayerHandScope = Pick<

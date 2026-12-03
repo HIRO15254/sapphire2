@@ -32,13 +32,13 @@ type DbInstance = Parameters<
 >[0]["ctx"]["db"];
 
 export const statsInputSchema = z
-	.object(statsFilterShape)
+	.strictObject(statsFilterShape)
 	.superRefine((filter, ctx) =>
 		refineStatsFilter(filter, ctx, { requireMode: true })
 	);
 
 export const statsBreakdownInputSchema = z
-	.object({ ...statsFilterShape, groupBy: z.enum(STATS_GROUP_BY) })
+	.strictObject({ ...statsFilterShape, groupBy: z.enum(STATS_GROUP_BY) })
 	.superRefine((filter, ctx) =>
 		refineStatsFilter(filter, ctx, { requireMode: true })
 	);

@@ -18,13 +18,13 @@ export interface PlayerTag extends Tag {
 	color: TagColor;
 }
 
-export const playerTagCreateInputSchema = z.object({
+export const playerTagCreateInputSchema = z.strictObject({
 	color: colorSchema.default("gray"),
 	name: tagNameSchema,
 });
 
 export const playerTagUpdateInputSchema = z
-	.object({
+	.strictObject({
 		color: colorSchema.optional(),
 		id: idSchema,
 		name: tagNameSchema.optional(),

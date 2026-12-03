@@ -42,9 +42,9 @@ const ledgerCursorSchema = z.object({
 	occurredAt: z.number().int().min(-8_640_000_000_000).max(8_640_000_000_000),
 });
 
-export const ledgerIdInputSchema = z.object({ id: z.string().min(1) });
+export const ledgerIdInputSchema = z.strictObject({ id: z.string().min(1) });
 
-export const ledgerListByAssetInputSchema = z.object({
+export const ledgerListByAssetInputSchema = z.strictObject({
 	assetId: z.string().min(1),
 	...pageCursorFields,
 	limit: z
@@ -55,7 +55,7 @@ export const ledgerListByAssetInputSchema = z.object({
 		.default(DEFAULT_LEDGER_PAGE_SIZE),
 });
 
-export const ledgerCreateAdjustmentInputSchema = z.object({
+export const ledgerCreateAdjustmentInputSchema = z.strictObject({
 	assetId: z.string().min(1),
 	categoryId: z.string().min(1).optional(),
 	memo: ledgerMemo.optional(),
@@ -63,13 +63,13 @@ export const ledgerCreateAdjustmentInputSchema = z.object({
 	quantity: signedLedgerQuantitySchema,
 });
 
-const exchangeLeg = z.object({
+const exchangeLeg = z.strictObject({
 	assetId: z.string().min(1),
 	quantity: ledgerQuantitySchema,
 });
 
 export const ledgerCreateExchangeInputSchema = z
-	.object({
+	.strictObject({
 		categoryId: z.string().min(1).optional(),
 		from: exchangeLeg,
 		memo: ledgerMemo.optional(),
@@ -81,7 +81,7 @@ export const ledgerCreateExchangeInputSchema = z
 		path: ["to", "assetId"],
 	});
 
-export const ledgerUpdateInputSchema = z.object({
+export const ledgerUpdateInputSchema = z.strictObject({
 	categoryId: z.string().min(1).nullable().optional(),
 	id: z.string().min(1),
 	memo: ledgerMemo.nullable().optional(),

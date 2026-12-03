@@ -65,15 +65,15 @@ async function assertActiveGroup(
 
 export const gameVariantListInputSchema = gameMasterListInputSchema();
 
-export const gameVariantIdInputSchema = z.object({ id: idSchema });
+export const gameVariantIdInputSchema = z.strictObject({ id: idSchema });
 
-export const gameVariantCreateInputSchema = z.object({
+export const gameVariantCreateInputSchema = z.strictObject({
 	groupId: idSchema,
 	label: labelSchema,
 	shortLabel: shortLabelSchema,
 });
 
-export const gameVariantUpdateInputSchema = z.object({
+export const gameVariantUpdateInputSchema = z.strictObject({
 	groupId: idSchema.optional(),
 	id: idSchema,
 	label: labelSchema.optional(),

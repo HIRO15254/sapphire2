@@ -31,12 +31,12 @@ const NAME_CONFLICT_MESSAGE = "You already have a filter preset with this name";
 const FORBIDDEN_MESSAGE = "You do not own this filter preset";
 
 const createInputSchema = z.discriminatedUnion("screenKey", [
-	z.object({
+	z.strictObject({
 		name: presetNameSchema,
 		payload: payloadSchemaForScreenKey("sessions"),
 		screenKey: z.literal("sessions"),
 	}),
-	z.object({
+	z.strictObject({
 		name: presetNameSchema,
 		payload: payloadSchemaForScreenKey("statistics"),
 		screenKey: z.literal("statistics"),
@@ -228,7 +228,7 @@ async function assertNameAvailable(
 
 export const filterPresetRouter = router({
 	clearDefault: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			const [found] = await ctx.db
@@ -318,7 +318,7 @@ export const filterPresetRouter = router({
 		}),
 
 	delete: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			const [found] = await ctx.db
@@ -336,7 +336,7 @@ export const filterPresetRouter = router({
 			return { success: true };
 		}),
 	list: protectedProcedure
-		.input(z.object({ screenKey: filterPresetScreenKeySchema }))
+		.input(z.strictObject({ screenKey: filterPresetScreenKeySchema }))
 		.query(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			const rows = await ctx.db
@@ -373,7 +373,7 @@ export const filterPresetRouter = router({
 		}),
 
 	setDefault: protectedProcedure
-		.input(z.object({ id: idSchema }))
+		.input(z.strictObject({ id: idSchema }))
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			const [found] = await ctx.db
@@ -435,7 +435,7 @@ export const filterPresetRouter = router({
 
 	update: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				id: idSchema,
 				name: presetNameSchema.optional(),
 				payload: updatePayloadSchema.optional(),

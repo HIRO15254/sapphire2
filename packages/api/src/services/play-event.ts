@@ -3,11 +3,10 @@ import {
 	allInPayload,
 	chipsAddRemovePayload,
 	memoPayload,
-	paymentsSchema,
+	paymentsInputSchema,
 	playEventPayloadSchema,
 	playerJoinPayload,
 	purchaseChipsPayload,
-	reentryPayload,
 	sessionPausePayload,
 	sessionResumePayload,
 	tableChangePayload,
@@ -45,29 +44,36 @@ const LIFECYCLE_EVENT_TYPES = ["session_start", "session_end", "day_end"];
 const PARTICIPATION_EVENT_TYPES = ["player_join", "player_leave"];
 
 export const PLAY_EVENT_INPUT_PAYLOADS = {
-	all_in: allInPayload,
-	chips_add_remove: chipsAddRemovePayload,
-	memo: z.object({ text: memoPayload.shape.text.max(5000) }),
-	purchase_chips: z.object({
-		payments: paymentsSchema(["chip_purchase", "fee"]).max(MAX_ENTRY_PAYMENTS),
+	all_in: allInPayload.strict(),
+	chips_add_remove: chipsAddRemovePayload.strict(),
+	memo: z.strictObject({ text: memoPayload.shape.text.max(5000) }),
+	purchase_chips: z.strictObject({
+		payments: paymentsInputSchema(["chip_purchase", "fee"]).max(
+			MAX_ENTRY_PAYMENTS
+		),
 		priceId: idSchema,
 	}),
-	reentry: z.object({
-		payments: reentryPayload.shape.payments.max(MAX_ENTRY_PAYMENTS),
+	reentry: z.strictObject({
+		payments: paymentsInputSchema(["reentry", "fee"]).max(MAX_ENTRY_PAYMENTS),
 	}),
-	session_pause: sessionPausePayload,
-	session_resume: sessionResumePayload,
-	table_change: tableChangePayload,
-	update_stack: updateStackPayload.extend({
-		chipPurchaseCounts: z
-			.array(
-				updateStackPayload.shape.chipPurchaseCounts.unwrap().element.extend({
-					name: z.string().min(1).max(100),
-				})
-			)
-			.max(100)
-			.optional(),
-	}),
+	session_pause: sessionPausePayload.strict(),
+	session_resume: sessionResumePayload.strict(),
+	table_change: tableChangePayload.strict(),
+	update_stack: updateStackPayload
+		.extend({
+			chipPurchaseCounts: z
+				.array(
+					updateStackPayload.shape.chipPurchaseCounts
+						.unwrap()
+						.element.extend({
+							name: z.string().min(1).max(100),
+						})
+						.strict()
+				)
+				.max(100)
+				.optional(),
+		})
+		.strict(),
 } as const;
 
 export type PlayEventInputType = keyof typeof PLAY_EVENT_INPUT_PAYLOADS;

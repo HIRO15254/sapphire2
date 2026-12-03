@@ -59,14 +59,14 @@ const startSharedFields = {
 };
 
 export const liveCreateInputSchema = z.discriminatedUnion("kind", [
-	z.object({
+	z.strictObject({
 		kind: z.literal("cash"),
 		...startSharedFields,
 		payments: paymentsInputSchema(["buy_in"]).max(MAX_ENTRY_PAYMENTS),
 		ringGameId: idSchema.optional(),
 		rule: cashRuleInputSchema.optional(),
 	}),
-	z.object({
+	z.strictObject({
 		kind: z.literal("tournament"),
 		...startSharedFields,
 		initialStack: z.number().int().min(0).optional(),
@@ -78,7 +78,7 @@ export const liveCreateInputSchema = z.discriminatedUnion("kind", [
 	}),
 ]);
 
-export const liveCompleteInputSchema = z.object({
+export const liveCompleteInputSchema = z.strictObject({
 	beforeDeadline: z.boolean().optional(),
 	endState: z.enum(SETTLING_END_STATES),
 	id: idSchema,
@@ -90,14 +90,14 @@ export const liveCompleteInputSchema = z.object({
 	totalEntries: positiveCountSchema.optional(),
 });
 
-export const liveEndPlayInputSchema = z.object({
+export const liveEndPlayInputSchema = z.strictObject({
 	endState: z.enum(END_STATES_REQUIRING_STACK),
 	id: idSchema,
 	occurredAt: instantSchema.optional(),
 	stackAmount: z.number().int().min(0),
 });
 
-export const liveStartNextPlayInputSchema = z.object({
+export const liveStartNextPlayInputSchema = z.strictObject({
 	id: idSchema,
 	label: z.string().max(50).optional(),
 	localDate: dateOnlySchema.optional(),
@@ -108,7 +108,7 @@ export const liveStartNextPlayInputSchema = z.object({
 	startLevel: positiveCountSchema.optional(),
 });
 
-const liveIdInputSchema = z.object({ id: idSchema });
+const liveIdInputSchema = z.strictObject({ id: idSchema });
 
 export const liveCreateAndAssignRingGameInputSchema =
 	ringGameCreateInputSchema.extend({ entryId: idSchema });
@@ -285,7 +285,7 @@ export const liveRouter = router({
 
 	update: protectedProcedure
 		.input(
-			z.object({
+			z.strictObject({
 				assetId: idSchema.nullable().optional(),
 				id: idSchema,
 				memo: memoSchema.nullable().optional(),
