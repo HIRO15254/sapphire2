@@ -59,7 +59,13 @@ interface Bucket {
 	quantity: bigint;
 }
 
-type RateIndex = Map<string, Map<string, ValuationRate[]>>;
+interface OrientedRate {
+	direct: boolean;
+	effectiveFrom: number;
+	path: ConversionPath;
+}
+
+type RateIndex = Map<string, Map<string, OrientedRate[]>>;
 
 const IDENTITY_PATH: ConversionPath = { den: 1n, key: "", num: 1n };
 
@@ -74,25 +80,48 @@ export function isRealCurrencyLine(
 	return line.effect === "real" && kinds.get(line.assetId) === "currency";
 }
 
+function addOrientedRate(
+	index: RateIndex,
+	from: string,
+	to: string,
+	rate: OrientedRate
+) {
+	let byTarget = index.get(from);
+	if (!byTarget) {
+		byTarget = new Map();
+		index.set(from, byTarget);
+	}
+	const history = byTarget.get(to);
+	if (history) {
+		history.push(rate);
+	} else {
+		byTarget.set(to, [rate]);
+	}
+}
+
 function indexRates(rates: ValuationRate[]): RateIndex {
 	const index: RateIndex = new Map();
 	for (const rate of rates) {
-		let byQuote = index.get(rate.baseAssetId);
-		if (!byQuote) {
-			byQuote = new Map();
-			index.set(rate.baseAssetId, byQuote);
-		}
-		const history = byQuote.get(rate.quoteAssetId);
-		if (history) {
-			history.push(rate);
-		} else {
-			byQuote.set(rate.quoteAssetId, [rate]);
-		}
+		const effectiveFrom = rate.effectiveFrom.getTime();
+		const num = BigInt(rate.rateNum);
+		const den = BigInt(rate.rateDen);
+		addOrientedRate(index, rate.baseAssetId, rate.quoteAssetId, {
+			direct: true,
+			effectiveFrom,
+			path: { den, key: rate.id, num },
+		});
+		addOrientedRate(index, rate.quoteAssetId, rate.baseAssetId, {
+			direct: false,
+			effectiveFrom,
+			path: { den: num, key: rate.id, num: den },
+		});
 	}
-	for (const byQuote of index.values()) {
-		for (const history of byQuote.values()) {
+	for (const byTarget of index.values()) {
+		for (const history of byTarget.values()) {
 			history.sort(
-				(a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime()
+				(a, b) =>
+					a.effectiveFrom - b.effectiveFrom ||
+					Number(a.direct) - Number(b.direct)
 			);
 		}
 	}
@@ -100,19 +129,19 @@ function indexRates(rates: ValuationRate[]): RateIndex {
 }
 
 function latestRate(
-	history: ValuationRate[] | undefined,
+	history: OrientedRate[] | undefined,
 	at: number
-): ValuationRate | null {
+): OrientedRate | null {
 	if (!history) {
 		return null;
 	}
 	let low = 0;
 	let high = history.length - 1;
-	let found: ValuationRate | null = null;
+	let found: OrientedRate | null = null;
 	while (low <= high) {
 		const mid = Math.floor((low + high) / 2);
-		const rate = history[mid] as ValuationRate;
-		if (rate.effectiveFrom.getTime() <= at) {
+		const rate = history[mid] as OrientedRate;
+		if (rate.effectiveFrom <= at) {
 			found = rate;
 			low = mid + 1;
 		} else {
@@ -120,31 +149,6 @@ function latestRate(
 		}
 	}
 	return found;
-}
-
-function singleStep(
-	index: RateIndex,
-	from: string,
-	to: string,
-	at: number
-): ConversionPath | null {
-	const direct = latestRate(index.get(from)?.get(to), at);
-	if (direct) {
-		return {
-			den: BigInt(direct.rateDen),
-			key: direct.id,
-			num: BigInt(direct.rateNum),
-		};
-	}
-	const inverse = latestRate(index.get(to)?.get(from), at);
-	if (inverse) {
-		return {
-			den: BigInt(inverse.rateNum),
-			key: inverse.id,
-			num: BigInt(inverse.rateDen),
-		};
-	}
-	return null;
 }
 
 function resolvePath(
@@ -157,32 +161,36 @@ function resolvePath(
 	if (assetId === baseAssetId) {
 		return IDENTITY_PATH;
 	}
-	const oneStep = singleStep(index, assetId, baseAssetId, at);
+	const oneStep =
+		latestRate(index.get(assetId)?.get(baseAssetId), at)?.path ?? null;
 	if (oneStep || kinds.get(assetId) !== "item") {
 		return oneStep;
 	}
-	const firstSteps: ValuationRate[] = [];
-	for (const [quoteAssetId, history] of index.get(assetId) ?? []) {
-		if (kinds.get(quoteAssetId) !== "currency") {
+	const firstSteps: { currencyId: string; rate: OrientedRate }[] = [];
+	for (const [currencyId, history] of index.get(assetId) ?? []) {
+		if (kinds.get(currencyId) !== "currency") {
 			continue;
 		}
 		const rate = latestRate(history, at);
 		if (rate) {
-			firstSteps.push(rate);
+			firstSteps.push({ currencyId, rate });
 		}
 	}
 	firstSteps.sort(
 		(a, b) =>
-			b.effectiveFrom.getTime() - a.effectiveFrom.getTime() ||
-			a.quoteAssetId.localeCompare(b.quoteAssetId)
+			b.rate.effectiveFrom - a.rate.effectiveFrom ||
+			a.currencyId.localeCompare(b.currencyId)
 	);
-	for (const first of firstSteps) {
-		const second = singleStep(index, first.quoteAssetId, baseAssetId, at);
+	for (const { currencyId, rate } of firstSteps) {
+		const second = latestRate(
+			index.get(currencyId)?.get(baseAssetId),
+			at
+		)?.path;
 		if (second) {
 			return {
-				den: BigInt(first.rateDen) * second.den,
-				key: `${first.id}>${second.key}`,
-				num: BigInt(first.rateNum) * second.num,
+				den: rate.path.den * second.den,
+				key: `${rate.path.key}>${second.key}`,
+				num: rate.path.num * second.num,
 			};
 		}
 	}

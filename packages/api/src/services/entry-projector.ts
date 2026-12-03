@@ -144,11 +144,16 @@ function readClock(
 
 function readCashEnd(event: ProjectorEvent) {
 	const data = cashSessionEndPayload.parse(JSON.parse(event.payload));
+	const [first] = data.payments;
 	return {
-		endStack: data.payments.reduce(
-			(sum, payment) => addSafeIntegers(sum, payment.quantity),
-			0
-		),
+		endStack: data.payments.every(
+			(payment) => payment.assetId === first?.assetId
+		)
+			? data.payments.reduce(
+					(sum, payment) => addSafeIntegers(sum, payment.quantity),
+					0
+				)
+			: null,
 		endState: data.endState ?? "cashed_out",
 	};
 }
