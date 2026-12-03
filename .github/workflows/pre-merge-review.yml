@@ -139,6 +139,7 @@ jobs:
     outputs:
       ci_state: ${{ steps.ci.outputs.state }}
       published: ${{ steps.published.outputs.is_published }}
+      claude_outcome: ${{ steps.claude_review.outcome }}
       trailer: ${{ steps.trailer.outputs.json }}
     steps:
       - name: Checkout
@@ -273,14 +274,6 @@ jobs:
               && echo "removed a stale incomplete-review notice (${id})"
           done <<< "$stale"
 
-      - name: File pre-existing findings in Linear Triage
-        if: ${{ !cancelled() && steps.claude_review.outcome == 'success' && steps.summary.outputs.has_summary == 'true' && steps.published.outputs.is_published == 'true' }}
-        env:
-          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: bun scripts/file-preexisting-issues.ts "${RUNNER_TEMP}/pr-review-trailer.json"
-
       - name: Report a review the action skipped
         if: steps.claude_review.outcome == 'success' && steps.summary.outputs.has_log != 'true'
         run: |
@@ -396,6 +389,34 @@ jobs:
               fi
             done <<< "$threads"
           done <<< "$resolved"
+
+  file-findings:
+    name: file findings
+    needs: review
+    if: ${{ !cancelled() && needs.review.result == 'success' && needs.review.outputs.claude_outcome == 'success' && needs.review.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the base branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: File pre-existing findings in Linear Triage
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          TRAILER: ${{ needs.review.outputs.trailer }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TRAILER" > "${RUNNER_TEMP}/pr-review-trailer.json"
+          bun scripts/file-preexisting-issues.ts "${RUNNER_TEMP}/pr-review-trailer.json"
 
   outcome:
     name: outcome
