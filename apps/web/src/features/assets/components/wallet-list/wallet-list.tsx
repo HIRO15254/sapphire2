@@ -168,7 +168,7 @@ export function FeedRow({
 		</>
 	);
 	const className =
-		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 border-t px-3.5 py-[5px] text-left";
+		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 border-b px-3.5 py-[5px] text-left last:border-b-0";
 	return onClick ? (
 		<button
 			className={cn(
@@ -185,25 +185,15 @@ export function FeedRow({
 	);
 }
 
-export function FeedHeading({ children }: { children: ReactNode }) {
-	return (
-		<h3 className="border-border text-muted-foreground m-0 border-t px-3.5 pt-3.5 pb-1 text-[11px] font-semibold tracking-[var(--tracking-caps)] uppercase">
-			{children}
-		</h3>
-	);
-}
-
 export function EmptyBlock({
-	bordered = false,
 	icon,
 	title,
 }: {
-	bordered?: boolean;
 	icon: ReactNode;
 	title: string;
 }) {
 	return (
-		<div className={cn("px-3.5 py-6", bordered && "border-border border-t")}>
+		<div className="px-3.5 py-6">
 			<Empty className="p-0">
 				<EmptyHeader>
 					<EmptyMedia>{icon}</EmptyMedia>

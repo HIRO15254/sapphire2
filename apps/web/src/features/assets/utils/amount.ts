@@ -4,6 +4,7 @@ const DECIMAL_TEXT = /^(?<whole>\d+)(?:\.(?<fraction>\d+))?$/u;
 const LEADING_ZEROS = /^0+(?=\d)/u;
 const ALL_ZEROS = /^0+$/u;
 const TRAILING_ZEROS = /0+$/u;
+const THOUSANDS = /\B(?=(?:\d{3})+$)/gu;
 
 export type ParseResult<T> =
 	| { ok: true; value: T }
@@ -61,13 +62,11 @@ export function parseQuantity(
 }
 
 export function quantityToInput(quantity: number, decimals: number): string {
-	const magnitude = Math.abs(quantity);
-	if (decimals === 0) {
-		return String(magnitude);
-	}
-	const text = String(magnitude).padStart(decimals + 1, "0");
-	const whole = text.slice(0, -decimals);
-	const fraction = text.slice(-decimals).replace(TRAILING_ZEROS, "");
+	const text = String(Math.abs(quantity)).padStart(decimals + 1, "0");
+	const whole = text.slice(0, text.length - decimals).replace(THOUSANDS, ",");
+	const fraction = text
+		.slice(text.length - decimals)
+		.replace(TRAILING_ZEROS, "");
 	return fraction ? `${whole}.${fraction}` : whole;
 }
 

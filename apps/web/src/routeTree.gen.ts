@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MoreRouteImport } from './routes/more'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AssetsIndexRouteImport } from './routes/assets/index'
+import { Route as AssetsAssetIdRouteImport } from './routes/assets/$assetId'
 import { Route as AssetsArchivedRouteImport } from './routes/assets/archived'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const AssetsIndexRoute = AssetsIndexRouteImport.update({
   path: '/assets/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AssetsAssetIdRoute = AssetsAssetIdRouteImport.update({
+  id: '/assets/$assetId',
+  path: '/assets/$assetId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AssetsArchivedRoute = AssetsArchivedRouteImport.update({
   id: '/assets/archived',
   path: '/assets/archived',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets/': typeof AssetsIndexRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets': typeof AssetsIndexRoute
 }
@@ -69,21 +77,36 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/more': typeof MoreRoute
   '/settings': typeof SettingsRoute
+  '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets/': typeof AssetsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/more' | '/settings' | '/assets/archived' | '/assets/'
+    | '/'
+    | '/login'
+    | '/more'
+    | '/settings'
+    | '/assets/$assetId'
+    | '/assets/archived'
+    | '/assets/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/more' | '/settings' | '/assets/archived' | '/assets'
+  to:
+    | '/'
+    | '/login'
+    | '/more'
+    | '/settings'
+    | '/assets/$assetId'
+    | '/assets/archived'
+    | '/assets'
   id:
     | '__root__'
     | '/'
     | '/login'
     | '/more'
     | '/settings'
+    | '/assets/$assetId'
     | '/assets/archived'
     | '/assets/'
   fileRoutesById: FileRoutesById
@@ -93,6 +116,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MoreRoute: typeof MoreRoute
   SettingsRoute: typeof SettingsRoute
+  AssetsAssetIdRoute: typeof AssetsAssetIdRoute
   AssetsArchivedRoute: typeof AssetsArchivedRoute
   AssetsIndexRoute: typeof AssetsIndexRoute
 }
@@ -134,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AssetsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/assets/$assetId': {
+      id: '/assets/$assetId'
+      path: '/assets/$assetId'
+      fullPath: '/assets/$assetId'
+      preLoaderRoute: typeof AssetsAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/assets/archived': {
       id: '/assets/archived'
       path: '/assets/archived'
@@ -149,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MoreRoute: MoreRoute,
   SettingsRoute: SettingsRoute,
+  AssetsAssetIdRoute: AssetsAssetIdRoute,
   AssetsArchivedRoute: AssetsArchivedRoute,
   AssetsIndexRoute: AssetsIndexRoute,
 }
