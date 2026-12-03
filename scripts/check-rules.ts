@@ -316,9 +316,6 @@ const MOCK_BOUNDARY_PATTERN =
 	/vi\.(?:mock|doMock)\(\s*["'`](?:[^"'`]*\/ui\/|vaul["'`]|@tanstack\/(?:react-)?query[\w-]*["'`])|as\s+unknown\s+as\s+QueryClient\b/gu;
 const MOCK_BOUNDARY_ALLOWLIST = new Set([
 	"apps/web/src/__tests__/authenticated-shell.test.tsx",
-	"apps/web/src/__tests__/home-route.test.tsx",
-	"apps/web/src/features/update-notes/components/update-notes-sheet/update-notes-sheet.test.tsx",
-	"apps/web/src/shared/components/authenticated-shell/online-status-bar/__tests__/use-online-status-bar.test.ts",
 	"apps/web/src/utils/__tests__/optimistic-update.test.ts",
 ]);
 
