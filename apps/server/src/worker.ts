@@ -24,6 +24,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { buildAuthOptions } from "./auth-options";
+import { AUTH_MAX_BODY_BYTES, isUnservedProviderPath } from "./auth-routes";
 import {
 	destinationHostFrom,
 	forceConsentPrompt,
@@ -33,7 +34,6 @@ import {
 import {
 	exceedsRedirectUriLimit,
 	isRegistrationRequest,
-	REGISTRATION_MAX_BODY_BYTES,
 	REGISTRATION_MAX_REDIRECT_URIS,
 } from "./oauth-registration";
 import {
@@ -103,6 +103,36 @@ app.use("/*", (c, next) => {
 	return corsMiddleware(c, next);
 });
 
+app.use("/api/auth/*", async (c, next) => {
+	if (isUnservedProviderPath(c.req.path)) {
+		return c.notFound();
+	}
+	await next();
+});
+
+app.use(
+	"/api/auth/*",
+	bodyLimit({
+		maxSize: AUTH_MAX_BODY_BYTES,
+		onError: (c) =>
+			isRegistrationRequest(c.req.method, c.req.path)
+				? c.json(
+						{
+							error: "invalid_client_metadata",
+							error_description: `Registration request body exceeds ${AUTH_MAX_BODY_BYTES} bytes`,
+						},
+						413
+					)
+				: c.json(
+						{
+							code: "PAYLOAD_TOO_LARGE",
+							message: `Request body exceeds ${AUTH_MAX_BODY_BYTES} bytes`,
+						},
+						413
+					),
+	})
+);
+
 app.post("/api/auth/set-password", async (c) => {
 	if (
 		c.req.header("Origin") !== new URL(c.env.CORS_ORIGIN).origin ||
@@ -111,8 +141,9 @@ app.post("/api/auth/set-password", async (c) => {
 	) {
 		return c.text("Forbidden", 403);
 	}
+	const body = await c.req.text();
 	try {
-		const request = parseSetPasswordRequest(await c.req.text());
+		const request = parseSetPasswordRequest(body);
 		if (!request.success) {
 			return c.json(request.failure.body, request.failure.status);
 		}
@@ -145,24 +176,6 @@ app.use("/api/auth/*", async (c, next) => {
 		new Request(forceConsentPrompt(c.req.url), c.req.raw)
 	);
 });
-
-const registrationBodyLimit = bodyLimit({
-	maxSize: REGISTRATION_MAX_BODY_BYTES,
-	onError: (c) =>
-		c.json(
-			{
-				error: "invalid_client_metadata",
-				error_description: `Registration request body exceeds ${REGISTRATION_MAX_BODY_BYTES} bytes`,
-			},
-			413
-		),
-});
-
-app.use("/api/auth/*", (c, next) =>
-	isRegistrationRequest(c.req.method, c.req.path)
-		? registrationBodyLimit(c, next)
-		: next()
-);
 
 app.use("/api/auth/*", async (c, next) => {
 	if (!isRegistrationRequest(c.req.method, c.req.path)) {
