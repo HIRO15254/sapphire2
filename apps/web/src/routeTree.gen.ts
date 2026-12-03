@@ -16,6 +16,8 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AssetsIndexRouteImport } from './routes/assets/index'
 import { Route as AssetsAssetIdRouteImport } from './routes/assets/$assetId'
 import { Route as AssetsArchivedRouteImport } from './routes/assets/archived'
+import { Route as AssetsCategoriesRouteImport } from './routes/assets/categories'
+import { Route as AssetsRatesBaseAssetIdQuoteAssetIdRouteImport } from './routes/assets/rates/$baseAssetId/$quoteAssetId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +54,17 @@ const AssetsArchivedRoute = AssetsArchivedRouteImport.update({
   path: '/assets/archived',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AssetsCategoriesRoute = AssetsCategoriesRouteImport.update({
+  id: '/assets/categories',
+  path: '/assets/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssetsRatesBaseAssetIdQuoteAssetIdRoute =
+  AssetsRatesBaseAssetIdQuoteAssetIdRouteImport.update({
+    id: '/assets/rates/$baseAssetId/$quoteAssetId',
+    path: '/assets/rates/$baseAssetId/$quoteAssetId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -60,7 +73,9 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
+  '/assets/categories': typeof AssetsCategoriesRoute
   '/assets/': typeof AssetsIndexRoute
+  '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -69,7 +84,9 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
+  '/assets/categories': typeof AssetsCategoriesRoute
   '/assets': typeof AssetsIndexRoute
+  '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -79,7 +96,9 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/assets/$assetId': typeof AssetsAssetIdRoute
   '/assets/archived': typeof AssetsArchivedRoute
+  '/assets/categories': typeof AssetsCategoriesRoute
   '/assets/': typeof AssetsIndexRoute
+  '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -90,7 +109,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/assets/$assetId'
     | '/assets/archived'
+    | '/assets/categories'
     | '/assets/'
+    | '/assets/rates/$baseAssetId/$quoteAssetId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -99,7 +120,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/assets/$assetId'
     | '/assets/archived'
+    | '/assets/categories'
     | '/assets'
+    | '/assets/rates/$baseAssetId/$quoteAssetId'
   id:
     | '__root__'
     | '/'
@@ -108,7 +131,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/assets/$assetId'
     | '/assets/archived'
+    | '/assets/categories'
     | '/assets/'
+    | '/assets/rates/$baseAssetId/$quoteAssetId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -118,7 +143,9 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   AssetsAssetIdRoute: typeof AssetsAssetIdRoute
   AssetsArchivedRoute: typeof AssetsArchivedRoute
+  AssetsCategoriesRoute: typeof AssetsCategoriesRoute
   AssetsIndexRoute: typeof AssetsIndexRoute
+  AssetsRatesBaseAssetIdQuoteAssetIdRoute: typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +199,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AssetsArchivedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/assets/categories': {
+      id: '/assets/categories'
+      path: '/assets/categories'
+      fullPath: '/assets/categories'
+      preLoaderRoute: typeof AssetsCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assets/rates/$baseAssetId/$quoteAssetId': {
+      id: '/assets/rates/$baseAssetId/$quoteAssetId'
+      path: '/assets/rates/$baseAssetId/$quoteAssetId'
+      fullPath: '/assets/rates/$baseAssetId/$quoteAssetId'
+      preLoaderRoute: typeof AssetsRatesBaseAssetIdQuoteAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -182,7 +223,10 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   AssetsAssetIdRoute: AssetsAssetIdRoute,
   AssetsArchivedRoute: AssetsArchivedRoute,
+  AssetsCategoriesRoute: AssetsCategoriesRoute,
   AssetsIndexRoute: AssetsIndexRoute,
+  AssetsRatesBaseAssetIdQuoteAssetIdRoute:
+    AssetsRatesBaseAssetIdQuoteAssetIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

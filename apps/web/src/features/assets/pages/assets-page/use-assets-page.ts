@@ -49,6 +49,7 @@ export function useAssetsPage() {
 		onOpenArchived: () => navigate({ to: "/assets/archived" }),
 		onOpenAsset: (asset: WalletAsset) => () =>
 			navigate({ params: { assetId: asset.id }, to: "/assets/$assetId" }),
+		onOpenCategories: () => navigate({ to: "/assets/categories" }),
 		onOpenSettings: () => navigate({ to: "/settings" }),
 		onRetry: () => {
 			assetsQuery.refetch();

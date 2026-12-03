@@ -36,6 +36,10 @@ vi.mock("@/features/settings/pages/settings-page/passkeys", () => ({
 	Passkeys: () => <div>Passkeys Content</div>,
 }));
 
+vi.mock("@/features/settings/pages/settings-page/wallet-settings", () => ({
+	WalletSettings: () => <div>Asset Settings Content</div>,
+}));
+
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		signOut: mocks.signOut,

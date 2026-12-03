@@ -26,6 +26,7 @@ export function useAssetDetailPage(assetId: string, tab: AssetTab) {
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
 	const [isEditOpen, setIsEditOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+	const [isRateFormOpen, setIsRateFormOpen] = useState(false);
 	const [ledgerTarget, setLedgerTarget] = useState<LedgerSheetTarget | null>(
 		null
 	);
@@ -88,11 +89,14 @@ export function useAssetDetailPage(assetId: string, tab: AssetTab) {
 		isFavoritePending: favoriteMutation.isPending,
 		isLoading: assetsQuery.isPending,
 		isMenuOpen,
+		isRateFormOpen,
 		isRetrying: assetsQuery.isFetching,
 		ledgerTarget,
+		onAddRate: () => setIsRateFormOpen(true),
 		onAdjust: () =>
 			setLedgerTarget({ assetId, kind: "adjust", lockAsset: true }),
 		onCloseLedger: () => setLedgerTarget(null),
+		onCloseRateForm: () => setIsRateFormOpen(false),
 		onDelete,
 		onDeleteFromMenu: () => {
 			setIsMenuOpen(false);

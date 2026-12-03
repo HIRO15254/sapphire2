@@ -53,7 +53,7 @@ interface ListRowProps {
 	dimmed?: boolean;
 	icon: ReactNode;
 	meta?: ReactNode;
-	onClick?: () => void;
+	onClick: () => void;
 	title: ReactNode;
 	trailing?: "chevron" | "dots";
 	value?: ReactNode;
@@ -69,36 +69,30 @@ export function ListRow({
 	value,
 }: ListRowProps) {
 	const Trailing: Icon = trailing === "dots" ? IconDots : IconChevronRight;
-	const className = cn("pr-2", dimmed && "text-muted-foreground");
-	const content = (
-		<>
-			<ItemMedia className="text-muted-foreground">{icon}</ItemMedia>
-			<ItemContent className="flex min-w-0 flex-1 flex-row items-center gap-1.5">
-				{title}
-			</ItemContent>
-			{meta === undefined ? null : (
-				<span className="text-muted-foreground text-[length:var(--m-text-footnote)]">
-					{meta}
-				</span>
-			)}
-			{value ? (
-				<span className="font-mono text-[13px] font-medium">{value}</span>
-			) : null}
-			{onClick ? (
+	return (
+		<Item asChild>
+			<button
+				className={cn("pr-2", dimmed && "text-muted-foreground")}
+				onClick={onClick}
+				type="button"
+			>
+				<ItemMedia className="text-muted-foreground">{icon}</ItemMedia>
+				<ItemContent className="flex min-w-0 flex-1 flex-row items-center gap-1.5">
+					{title}
+				</ItemContent>
+				{meta === undefined ? null : (
+					<span className="text-muted-foreground text-[length:var(--m-text-footnote)]">
+						{meta}
+					</span>
+				)}
+				{value ? (
+					<span className="font-mono text-[13px] font-medium">{value}</span>
+				) : null}
 				<ItemActions>
 					<Trailing aria-hidden />
 				</ItemActions>
-			) : null}
-		</>
-	);
-	return onClick ? (
-		<Item asChild>
-			<button className={className} onClick={onClick} type="button">
-				{content}
 			</button>
 		</Item>
-	) : (
-		<Item className={className}>{content}</Item>
 	);
 }
 
