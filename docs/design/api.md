@@ -506,15 +506,17 @@ Hard delete is guarded and available only for unreferenced game masters, alongsi
 
 Created by `createTagRouter()`. `Tag = {id,name,position,createdAt,updatedAt}`; names trimmed 1–50, case-insensitively unique within user/kind. Common tag procedures below are instantiated per router; no cross-kind id is valid.
 
+`TagWithUsage = Tag & {usageCount:number}` is what `list` and `reorder` return: the number of the caller's targets that carry the tag (entries for `entryTag`, tournaments, hands, players for the other kinds), `0` when unused. It is one aggregate query (left join of the tag table to its link table, grouped by tag), so it is not N+1, and it counts only links of the calling user. `create`, `update` return plain Tag.
+
 Deleting a tag may leave gaps in its stored sort order; the relative display order is unchanged. A subsequent reorder compacts the positions.
 
 | Procedure | Input | Output | Additional errors | MCP |
 | --- | --- | --- | --- | --- |
-| `list` Q | none | Tag[] ordered position,id | — | `entry_tag_list` |
+| `list` Q | none | TagWithUsage[] ordered position,id | — | `entry_tag_list` |
 | `create` M | `{name:string 1..50}` | Tag | Duplicate: CONFLICT; more than 500 tags per user/kind: PRECONDITION_FAILED | `entry_tag_create` |
 | `update` M | `{id,name:string 1..50}` | Tag | Duplicate: CONFLICT | Excluded: tag maintenance |
 | `delete` M | IdInput | Ack; removes links, not entries | — | Excluded: destructive |
-| `reorder` M | `{ids:Id[]}` unique complete permutation of owned tags of this kind, max 500 | Tag[] | Foreign/missing id: FORBIDDEN; incomplete/duplicate permutation: BAD_REQUEST; tag membership changed before write: CONFLICT | Excluded: screen ordering |
+| `reorder` M | `{ids:Id[]}` unique complete permutation of owned tags of this kind, max 500 | TagWithUsage[] | Foreign/missing id: FORBIDDEN; incomplete/duplicate permutation: BAD_REQUEST; tag membership changed before write: CONFLICT | Excluded: screen ordering |
 
 Entry attachment is entry.create/update tagIds; no separate toggle/addTag/removeTag procedures.
 
@@ -522,7 +524,7 @@ For entry, tournament and player create/update, `tagIds` are unique and limited 
 
 ## 20. `tournamentTag`
 
-Same Tag shape and all five procedures/inputs/errors as §19, instantiated as `tournamentTag.list/create/update/delete/reorder`. Outputs respectively Tag[], Tag, Tag, Ack, Tag[]. MCP `tournament_tag_list`, `tournament_tag_create`; update/reorder excluded tag maintenance/screen ordering, delete excluded destructive. Attachment is tournament create/update/WithLevels tagIds, complete replacement. No name-based attachment.
+Same Tag shape and all five procedures/inputs/errors as §19, instantiated as `tournamentTag.list/create/update/delete/reorder`. Outputs respectively TagWithUsage[], Tag, Tag, Ack, TagWithUsage[]. MCP `tournament_tag_list`, `tournament_tag_create`; update/reorder excluded tag maintenance/screen ordering, delete excluded destructive. Attachment is tournament create/update/WithLevels tagIds, complete replacement. No name-based attachment.
 
 ## 21. `handTag`
 
@@ -530,7 +532,7 @@ Same five Tag procedures, shapes, constraints and errors as §19, instantiated a
 
 ## 22. `playerTag`
 
-Same five procedures as §19, instantiated as `playerTag.list/create/update/delete/reorder`. `PlayerTag = Tag & {color:TagColor}`. Create additionally accepts `color?:TagColor='gray'`; update accepts optional name/color, at least one. TagColor is the shared `TAG_COLOR_NAMES` enum, not arbitrary CSS. Outputs use PlayerTag instead of Tag. MCP `player_tag_list`, `player_tag_create`; update excluded tag maintenance, reorder excluded screen ordering, delete excluded destructive. Player create/update tagIds order defines link position; deleting a tag deletes links, not players.
+Same five procedures as §19, instantiated as `playerTag.list/create/update/delete/reorder`. `PlayerTag = Tag & {color:TagColor}`; `list` and `reorder` return `PlayerTag & {usageCount}`. Create additionally accepts `color?:TagColor='gray'`; update accepts optional name/color, at least one. TagColor is the shared `TAG_COLOR_NAMES` enum, not arbitrary CSS. Outputs use PlayerTag instead of Tag. MCP `player_tag_list`, `player_tag_create`; update excluded tag maintenance, reorder excluded screen ordering, delete excluded destructive. Player create/update tagIds order defines link position; deleting a tag deletes links, not players.
 
 ## 23. `player`
 

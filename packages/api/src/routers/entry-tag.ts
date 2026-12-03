@@ -1,4 +1,4 @@
-import { entryTag } from "@sapphire2/db/schema/entry-tag";
+import { entryTag, entryTagLink } from "@sapphire2/db/schema/entry-tag";
 import {
 	createTagRouter,
 	type Tag,
@@ -13,6 +13,7 @@ export const entryTagRouter = createTagRouter<
 	typeof tagUpdateInputSchema
 >({
 	createInputSchema: tagCreateInputSchema,
+	link: entryTagLink,
 	nameIndex: "entry_tag_name_uq",
 	selection: tagSelection(entryTag),
 	table: entryTag,
