@@ -54,9 +54,7 @@ async function registerClient(
 	return client_id;
 }
 
-async function consentPageQuery(
-	request: WorkerClient,
-	jar: CookieJar,
+function authorizeQuery(
 	clientId: string,
 	codeChallenge: string,
 	{
@@ -64,8 +62,8 @@ async function consentPageQuery(
 		redirectUri = REDIRECT_URI,
 		state = "state-1",
 	}: AuthorizeOptions = {}
-): Promise<Response> {
-	const params = new URLSearchParams({
+): string {
+	return new URLSearchParams({
 		client_id: clientId,
 		code_challenge: codeChallenge,
 		code_challenge_method: codeChallengeMethod,
@@ -74,11 +72,20 @@ async function consentPageQuery(
 		response_type: "code",
 		scope: "openid profile offline_access",
 		state,
-	});
-	return await request(`/api/auth/oauth2/authorize?${params}`, {
-		jar,
-		method: "GET",
-	});
+	}).toString();
+}
+
+async function consentPageQuery(
+	request: WorkerClient,
+	jar: CookieJar,
+	clientId: string,
+	codeChallenge: string,
+	options: AuthorizeOptions = {}
+): Promise<Response> {
+	return await request(
+		`/api/auth/oauth2/authorize?${authorizeQuery(clientId, codeChallenge, options)}`,
+		{ jar, method: "GET" }
+	);
 }
 
 async function decideConsent(
@@ -339,6 +346,49 @@ describe("MCP OAuth authorization server", () => {
 		expect(redirect.searchParams.get("state")).toBe("deny-state");
 		expect(redirect.searchParams.get("code")).toBeNull();
 	});
+
+	test.for([
+		["POST", "/api/auth/oauth2/authorize", WEB_ORIGIN],
+		["POST", "/api/auth/oauth2/authorize", "https://attacker.example"],
+		["POST", "/api/auth/oauth2/authorize", null],
+		["POST", "/api/auth/oauth2/authorize/", "https://attacker.example"],
+		["PUT", "/api/auth/oauth2/authorize", WEB_ORIGIN],
+		["PATCH", "/api/auth/oauth2/authorize", WEB_ORIGIN],
+		["DELETE", "/api/auth/oauth2/authorize", WEB_ORIGIN],
+	] as const)(
+		"after an approval, %s %s from origin %s is refused without a code",
+		async ([method, path, origin], { api }) => {
+			const request = createWorkerClient(api.d1);
+			const { clientId, jar } = await connect(
+				request,
+				"non-get-authorize@example.test"
+			);
+			const challenge = "x".repeat(43);
+			const response = await request(path, {
+				body: authorizeQuery(clientId, challenge),
+				headers: {
+					"content-type": "application/x-www-form-urlencoded",
+					...(origin ? { origin } : {}),
+				},
+				jar,
+				method,
+			});
+			expect(response.status).toBe(405);
+			expect(
+				new URL(
+					response.headers.get("location") ?? "",
+					SERVER_URL
+				).searchParams.get("code")
+			).toBeNull();
+
+			const viaGet = await consentPageQuery(request, jar, clientId, challenge);
+			expect(viaGet.status).toBe(302);
+			const location = new URL(viaGet.headers.get("location") ?? "");
+			expect(`${location.origin}${location.pathname}`).toBe(
+				`${SERVER_URL}/oauth/consent`
+			);
+		}
+	);
 
 	test.for([
 		["the registered loopback URI", REDIRECT_URI, "localhost:9999"],

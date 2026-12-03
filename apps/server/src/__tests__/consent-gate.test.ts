@@ -36,18 +36,6 @@ describe("authorize consent gate wiring", () => {
 		setPassword.mockResolvedValue({ status: true });
 	});
 
-	it.each(["POST", "PUT", "DELETE", "PATCH"] as const)(
-		"gates %s on the authorize path too (default-deny across methods)",
-		async (method) => {
-			await app.request(
-				"/api/auth/oauth2/authorize?client_id=c1&response_type=code",
-				{ method },
-				env
-			);
-			expect(lastHandlerUrl().searchParams.get("prompt")).toBe("consent");
-		}
-	);
-
 	it("gates an authorize path better-auth does not serve today", async () => {
 		await app.request(
 			"/api/auth/some-future-plugin/authorize?client_id=c1&response_type=code",

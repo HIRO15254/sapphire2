@@ -132,13 +132,18 @@ app.post("/api/auth/set-password", async (c) => {
 	}
 });
 
-app.use("/api/auth/*", (c, next) => {
+app.use("/api/auth/*", async (c, next) => {
 	if (!isAuthorizePath(c.req.path)) {
-		return next();
+		return await next();
+	}
+	if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+		return c.text("Method Not Allowed", 405, { Allow: "GET, HEAD" });
 	}
 	const db = createDb(c.env.DB);
 	const auth = createAuth(db, buildAuthOptions(c.env, db));
-	return auth.handler(new Request(forceConsentPrompt(c.req.url), c.req.raw));
+	return await auth.handler(
+		new Request(forceConsentPrompt(c.req.url), c.req.raw)
+	);
 });
 
 const registrationBodyLimit = bodyLimit({
