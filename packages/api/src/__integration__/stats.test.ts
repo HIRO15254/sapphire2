@@ -681,6 +681,65 @@ describe("stats on D1", () => {
 		]);
 	});
 
+	test("divides a 2-decimal table by its blind in the smallest unit and keeps equal stakes in different assets apart", async ({
+		api,
+	}) => {
+		const jpy = requireCreatedRow(
+			await api.alice.asset.create({ kind: "currency", name: "JPY" })
+		);
+		const usd = requireCreatedRow(
+			await api.alice.asset.create({
+				decimals: 2,
+				kind: "currency",
+				name: "USD",
+			})
+		);
+		const nlh = await nlhGame(api.db);
+		const rule = {
+			...nlh,
+			stakes: nlh.stakes.map((stake) => ({
+				...stake,
+				blind1: 100,
+				blind2: 200,
+			})),
+		};
+		await api.alice.entry.create({
+			assetId: usd.id,
+			kind: "cash",
+			payments: [
+				pay("buy_in", usd.id, 20_000),
+				pay("cash_out", usd.id, 40_000),
+			],
+			playedOn: "2026-09-01",
+			rule,
+		});
+		await api.alice.entry.create({
+			assetId: jpy.id,
+			kind: "cash",
+			payments: [pay("buy_in", jpy.id, 10_000), pay("cash_out", jpy.id, 9000)],
+			playedOn: "2026-09-02",
+			rule,
+		});
+
+		const byStakes = await api.alice.stats.breakdown({
+			groupBy: "stakes",
+			normalized: true,
+		});
+		const stakesKey = `${rule.stakes[0]?.gameGroupId}:100/200///`;
+		expect(
+			byStakes.groups.map(({ key, normalized }) => ({
+				bb: normalized?.cash?.profitLoss,
+				key,
+			}))
+		).toEqual(
+			expect.arrayContaining([
+				{ bb: 100, key: `${stakesKey}:${usd.id}` },
+				{ bb: -5, key: `${stakesKey}:${jpy.id}` },
+			])
+		);
+		expect(byStakes.groups).toHaveLength(2);
+	});
+
 	test("scopes filters and breakdowns to owned rooms, kinds, and tournament tags", async ({
 		api,
 	}) => {

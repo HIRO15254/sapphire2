@@ -119,7 +119,9 @@ function indexRates(rates: ValuationRate[]): RateIndex {
 	for (const byTarget of index.values()) {
 		for (const history of byTarget.values()) {
 			history.sort(
-				(a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime()
+				(a, b) =>
+					a.effectiveFrom - b.effectiveFrom ||
+					Number(a.direct) - Number(b.direct)
 			);
 		}
 	}
@@ -179,8 +181,11 @@ function resolvePath(
 			b.rate.effectiveFrom - a.rate.effectiveFrom ||
 			a.currencyId.localeCompare(b.currencyId)
 	);
-	for (const first of firstSteps) {
-		const second = singleStep(index, first.quoteAssetId, baseAssetId, at);
+	for (const { currencyId, rate } of firstSteps) {
+		const second = latestRate(
+			index.get(currencyId)?.get(baseAssetId),
+			at
+		)?.path;
 		if (second) {
 			return {
 				den: rate.path.den * second.den,
