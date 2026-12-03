@@ -7,6 +7,9 @@ on:
       - "**/*.md"
       - "docs/**"
 
+permissions:
+  contents: read
+
 concurrency:
   group: preview-deploy-${{ github.event.pull_request.number }}
   cancel-in-progress: false
@@ -113,7 +116,7 @@ jobs:
     needs: [ setup, d1-setup ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
 
       - name: Stash unreleased migrations (new DB only)
@@ -249,7 +252,7 @@ jobs:
     needs: [ setup, d1-setup, db-migrate ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
 
       - name: Deploy Worker with its secrets
@@ -280,7 +283,7 @@ jobs:
     needs: [ setup, deploy-api ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
 
       - name: Build web
@@ -302,12 +305,13 @@ jobs:
 
   comment:
     needs: [ setup, deploy-api, deploy-web ]
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
     steps:
       - name: Find existing comment
-        uses: peter-evans/find-comment@v3
+        uses: peter-evans/find-comment@3eae4d37986fb5a8592848f6a574fdf654e61f9e # v3.1.0
         id: find
         with:
           issue-number: ${{ needs.setup.outputs.pr_number }}
@@ -315,7 +319,7 @@ jobs:
           body-includes: "Preview Environment"
 
       - name: Create or update comment
-        uses: peter-evans/create-or-update-comment@v4
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4.0.0
         with:
           comment-id: ${{ steps.find.outputs.comment-id }}
           issue-number: ${{ needs.setup.outputs.pr_number }}

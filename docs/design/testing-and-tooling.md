@@ -36,6 +36,10 @@ A secret reaches only the steps that use it. No workflow sets a secret in workfl
 
 `CLOUDFLARE_API_TOKEN` therefore sits on each step that runs wrangler or calls the Cloudflare API, not on `bun install`, the web build or third-party actions. The deploy workflows write the Worker secrets with the deploy itself: `jq` builds a JSON file in `$RUNNER_TEMP` from the step's `env`, and `wrangler deploy --secrets-file` uploads it with the new version, so a new preview Worker never serves requests without them and one deploy creates one version.
 
+### Workflow privileges
+
+Every workflow declares top-level `permissions: contents: read`, and a job that needs more declares its own block. Every `uses:` of a workflow or of a composite action under `.github/actions/` names a local path or a 40-character commit SHA, followed by a `# vX.Y.Z` comment; a tag can be moved to other code after review. A job whose own or inherited permissions include `write` has a job-level or workflow-level `concurrency`, and when the workflow has an event that anyone can trigger (anything but `push`, `release`, `schedule`, `workflow_call` and `workflow_dispatch`), its `if:` restricts who: a same-repository PR (`github.event.pull_request.head.repo.full_name == github.repository`), an `author_association`, or a merged PR (`github.event.pull_request.merged == true`). `check:rules` rejects a workflow that breaks one of these ([`scripts/workflow-privilege.ts`](../../scripts/workflow-privilege.ts)). `C-CI-LEAST-PRIVILEGE` The pinned SHAs are updated by hand until SA2-761 decides how to keep them current.
+
 ## The packages/api mock-db contract
 
 [`packages/api/src/__tests__/test-utils.ts`](../../packages/api/src/__tests__/test-utils.ts) supplies shared helpers for schema checks and existing unit tests. SQL, ownership, persistence, and atomicity checks use real D1 through [`test-fixture.ts`](../../packages/api/src/__integration__/test-fixture.ts). Do not extend the existing mocks into a SQL interpreter.
