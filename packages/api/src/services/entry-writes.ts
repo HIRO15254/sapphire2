@@ -46,6 +46,7 @@ import { guardStatement, runGuardedBatch } from "../lib/write-guard";
 import type { CashRuleInput } from "./cash-rules";
 import { type EntryRuleWrite, planEntryRule } from "./entry-rules";
 import { manualLineOccurredAt } from "./ledger-writes";
+import { collectUnreachableRules } from "./rule-collection";
 import type { TournamentRuleInput } from "./tournament-rule";
 
 export const MAX_ENTRY_PLAY_SESSIONS = 100;
@@ -1110,4 +1111,5 @@ export async function deleteEntry(
 ): Promise<void> {
 	await loadStoredEntry(db, userId, id);
 	await db.delete(entry).where(and(eq(entry.id, id), eq(entry.userId, userId)));
+	await collectUnreachableRules(db, userId);
 }

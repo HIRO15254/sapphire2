@@ -4,15 +4,21 @@ import { gameLineupGroup } from "@sapphire2/db/schema/game-lineup";
 import { gameVariant } from "@sapphire2/db/schema/game-variant";
 import {
 	cashRuleStake,
+	tournamentRuleLevel,
 	tournamentRuleLevelStake,
 } from "@sapphire2/db/schema/rule";
 import { anteTypeSchema } from "@sapphire2/db/schemas/game";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNotNull, isNull, notExists } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import z from "zod";
 import { protectedProcedure, router } from "../index";
 import { validateEntityOwnership } from "../lib/ownership";
+import {
+	cashRuleRootIds,
+	collectUnreachableRules,
+	tournamentRuleRootIds,
+} from "../services/rule-collection";
 import { seedDefaultGameData } from "../services/seed-game-data";
 import {
 	compareBuiltinFirst,
@@ -49,30 +55,61 @@ function assertRequiredFieldsLabeled(state: BlindState): void {
 	}
 }
 
-const STAKE_TABLES = [cashRuleStake, tournamentRuleLevelStake] as const;
-
-function noStoredStakeValues(db: Db, groupId: string, field: BlindField) {
-	return STAKE_TABLES.map((stake) =>
+function noStoredStakeValues(
+	db: Db,
+	userId: string,
+	groupId: string,
+	field: BlindField
+) {
+	return [
 		notExists(
 			db
 				.select({ id: gameLineupGroup.id })
-				.from(stake)
+				.from(cashRuleStake)
 				.innerJoin(
 					gameLineupGroup,
 					and(
-						eq(gameLineupGroup.id, stake.lineupGroupId),
-						eq(gameLineupGroup.userId, stake.userId)
+						eq(gameLineupGroup.id, cashRuleStake.lineupGroupId),
+						eq(gameLineupGroup.userId, cashRuleStake.userId)
 					)
 				)
 				.where(
 					and(
 						eq(gameLineupGroup.gameGroupId, groupId),
 						eq(gameLineupGroup.userId, gameGroup.userId),
-						isNotNull(stake[`blind${field}`])
+						isNotNull(cashRuleStake[`blind${field}`]),
+						sql`${cashRuleStake.ruleId} IN (${cashRuleRootIds(userId)})`
 					)
 				)
-		)
-	);
+		),
+		notExists(
+			db
+				.select({ id: gameLineupGroup.id })
+				.from(tournamentRuleLevelStake)
+				.innerJoin(
+					gameLineupGroup,
+					and(
+						eq(gameLineupGroup.id, tournamentRuleLevelStake.lineupGroupId),
+						eq(gameLineupGroup.userId, tournamentRuleLevelStake.userId)
+					)
+				)
+				.innerJoin(
+					tournamentRuleLevel,
+					and(
+						eq(tournamentRuleLevel.id, tournamentRuleLevelStake.levelId),
+						eq(tournamentRuleLevel.userId, tournamentRuleLevelStake.userId)
+					)
+				)
+				.where(
+					and(
+						eq(gameLineupGroup.gameGroupId, groupId),
+						eq(gameLineupGroup.userId, gameGroup.userId),
+						isNotNull(tournamentRuleLevelStake[`blind${field}`]),
+						sql`${tournamentRuleLevel.ruleId} IN (${tournamentRuleRootIds(userId)})`
+					)
+				)
+		),
+	];
 }
 
 const BUILTIN_ORDER: Map<string, number> = new Map(
@@ -188,6 +225,7 @@ export const gameGroupRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "gameGroup", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			const deleted = await ctx.db
 				.delete(gameGroup)
 				.where(
@@ -315,7 +353,7 @@ export const gameGroupRouter = router({
 								eq(gameGroup.id, input.id),
 								eq(gameGroup.userId, userId),
 								...clearedFields.flatMap((field) =>
-									noStoredStakeValues(ctx.db, input.id, field)
+									noStoredStakeValues(ctx.db, userId, input.id, field)
 								)
 							)
 						)
@@ -325,7 +363,7 @@ export const gameGroupRouter = router({
 				throw new TRPCError({
 					code: "CONFLICT",
 					message:
-						"Saved stakes still have a value in a blind field whose label you are removing; clear those values first",
+						"A ring game, tournament or entry rule still has a value in a blind field whose label you are removing; save those rules without the value first",
 				});
 			}
 			return await selectGroup(ctx.db, userId, input.id);

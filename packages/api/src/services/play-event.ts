@@ -5,6 +5,7 @@ import {
 	memoPayload,
 	paymentsSchema,
 	playEventPayloadSchema,
+	playerJoinPayload,
 	purchaseChipsPayload,
 	reentryPayload,
 	sessionPausePayload,
@@ -13,12 +14,14 @@ import {
 	updateStackPayload,
 } from "@sapphire2/db/constants/play-event-payloads";
 import { playEvent } from "@sapphire2/db/schema/entry";
-import { hand } from "@sapphire2/db/schema/hand";
+import { hand, handSeat } from "@sapphire2/db/schema/hand";
+import { player } from "@sapphire2/db/schema/player";
 import { tournamentRulePrice } from "@sapphire2/db/schema/rule";
 import { idSchema } from "@sapphire2/db/schemas/id";
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, notExists, sql } from "drizzle-orm";
 import z from "zod";
+import type { BatchStatement } from "../lib/batch";
 import {
 	commitEntryEventChange,
 	type EntryEventState,
@@ -409,6 +412,45 @@ function assertSafeParticipationUndo(
 	}
 }
 
+function temporaryPlayerCleanup(
+	db: Database,
+	userId: string,
+	target: EntryEventState["events"][number]
+): BatchStatement[] {
+	if (target.type !== "player_join") {
+		return [];
+	}
+	const { playerId } = playerJoinPayload.parse(JSON.parse(target.payload));
+	return [
+		db.delete(player).where(
+			and(
+				eq(player.id, playerId),
+				eq(player.userId, userId),
+				eq(player.isTemporary, true),
+				notExists(
+					db
+						.select({ id: playEvent.id })
+						.from(playEvent)
+						.where(
+							and(
+								eq(playEvent.userId, userId),
+								sql`json_extract(${playEvent.payload}, '$.playerId') = ${playerId}`
+							)
+						)
+				),
+				notExists(
+					db
+						.select({ playerId: handSeat.playerId })
+						.from(handSeat)
+						.where(
+							and(eq(handSeat.playerId, playerId), eq(handSeat.userId, userId))
+						)
+				)
+			)
+		),
+	];
+}
+
 export async function deletePlayEvent(
 	db: Database,
 	userId: string,
@@ -422,6 +464,7 @@ export async function deletePlayEvent(
 		assertSafeParticipationUndo(state, target);
 	}
 	await commitEntryEventChange(db, {
+		after: temporaryPlayerCleanup(db, userId, target),
 		change: { id, op: "delete" },
 		entryId,
 		now,

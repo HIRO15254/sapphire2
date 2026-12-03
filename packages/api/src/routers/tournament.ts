@@ -26,6 +26,7 @@ import {
 } from "../lib/ownership";
 import { changedRowsGuardStatement, runGuardedBatch } from "../lib/write-guard";
 import { hydrateLineups, type LineupMap } from "../services/game-lineup";
+import { collectUnreachableRules } from "../services/rule-collection";
 import {
 	hydrateTournamentRules,
 	planTournamentRuleWrite,
@@ -393,7 +394,8 @@ async function updateTournament(
 
 const tournamentIsReferenced = sql<boolean>`(EXISTS (SELECT 1 FROM entry_tournament WHERE entry_tournament.user_id = tournament.user_id AND (entry_tournament.tournament_id = tournament.id OR entry_tournament.tournament_rule_id IN (SELECT tournament_rule.id FROM tournament_rule WHERE tournament_rule.tournament_id = tournament.id AND tournament_rule.user_id = tournament.user_id)))
 OR EXISTS (SELECT 1 FROM ledger_line INNER JOIN tournament_rule_price ON tournament_rule_price.id = ledger_line.price_id AND tournament_rule_price.user_id = ledger_line.user_id INNER JOIN tournament_rule ON tournament_rule.id = tournament_rule_price.rule_id AND tournament_rule.user_id = tournament_rule_price.user_id WHERE tournament_rule.tournament_id = tournament.id AND tournament_rule.user_id = tournament.user_id)
-OR EXISTS (SELECT 1 FROM tournament_rule AS child INNER JOIN tournament_rule AS parent ON parent.id = child.parent_rule_id AND parent.user_id = child.user_id WHERE parent.tournament_id = tournament.id AND parent.user_id = tournament.user_id AND (child.tournament_id IS NULL OR child.tournament_id <> tournament.id)))`;
+OR EXISTS (SELECT 1 FROM tournament_rule AS child INNER JOIN tournament_rule AS parent ON parent.id = child.parent_rule_id AND parent.user_id = child.user_id WHERE parent.tournament_id = tournament.id AND parent.user_id = tournament.user_id AND (child.tournament_id IS NULL OR child.tournament_id <> tournament.id))
+OR EXISTS (SELECT 1 FROM play_event INNER JOIN tournament_rule_price ON tournament_rule_price.id = json_extract(play_event.payload, '$.priceId') AND tournament_rule_price.user_id = play_event.user_id INNER JOIN tournament_rule ON tournament_rule.id = tournament_rule_price.rule_id AND tournament_rule.user_id = tournament_rule_price.user_id WHERE play_event.user_id = tournament.user_id AND tournament_rule.tournament_id = tournament.id))`;
 
 export const tournamentRouter = router({
 	archive: protectedProcedure
@@ -428,6 +430,7 @@ export const tournamentRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "tournament", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			const conflict = () =>
 				new TRPCError({
 					code: "CONFLICT",

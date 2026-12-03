@@ -19,6 +19,7 @@ import {
 	hydrateCashRules,
 	prepareCashRule,
 } from "../services/cash-rules";
+import { collectUnreachableRules } from "../services/rule-collection";
 
 const name = z.string().trim().min(1).max(100);
 export const ringGameListByRoomInputSchema = z.object({
@@ -218,6 +219,7 @@ export const ringGameRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "ringGame", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			try {
 				const deleted = await ctx.db
 					.delete(ringGame)

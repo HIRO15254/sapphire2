@@ -409,7 +409,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 	{
 		description:
-			"Update a game group by id. Only the supplied fields change; pass null to clear a blind label, or fixedAnteType null to let each stake choose its ante type again. Built-in groups accept fixedAnteType too. Changing fixedAnteType never rewrites saved stakes; it applies to stakes supplied afterwards. Only a labeled field can be required, so clearing the label of a required field needs its blindNRequired false in the same call. Clearing a label is rejected while any saved ring-game or tournament stake still has a value in that field. Renaming it re-labels every variant shown under it, and for a user-created group it also moves the group's position in game_group_list.",
+			"Update a game group by id. Only the supplied fields change; pass null to clear a blind label, or fixedAnteType null to let each stake choose its ante type again. Built-in groups accept fixedAnteType too. Changing fixedAnteType never rewrites saved stakes; it applies to stakes supplied afterwards. Only a labeled field can be required, so clearing the label of a required field needs its blindNRequired false in the same call. Clearing a label is rejected while the current rule of a ring game or tournament, the rule an entry keeps, or a tournament rule an entry's price line still points to has a value in that field; save those rules without the value first. Renaming it re-labels every variant shown under it, and for a user-created group it also moves the group's position in game_group_list.",
 		destructiveHint: true,
 		idempotentHint: true,
 		inputSchema: gameGroupUpdateInputSchema,

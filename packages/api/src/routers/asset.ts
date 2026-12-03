@@ -11,38 +11,46 @@ import { isAssetNameConflictError } from "../lib/db-errors";
 import { validateEntityOwnership, validateOwnedIds } from "../lib/ownership";
 import { runGuardedBatch } from "../lib/write-guard";
 import { assetBalance } from "../services/ledger-reads";
+import {
+	collectUnreachableRules,
+	liveTournamentRuleIds,
+} from "../services/rule-collection";
 import { assetRateTermSchema } from "./asset-rate";
 
 type Db = Parameters<
 	Parameters<typeof protectedProcedure.query>[0]
 >[0]["ctx"]["db"];
 
-const assetIsReferenced = sql<boolean>`(EXISTS (SELECT 1 FROM ledger_line WHERE ledger_line.asset_id = asset.id AND ledger_line.user_id = asset.user_id)
+function assetIsReferenced(userId: string) {
+	return sql<boolean>`(EXISTS (SELECT 1 FROM ledger_line WHERE ledger_line.asset_id = asset.id AND ledger_line.user_id = asset.user_id)
 OR EXISTS (SELECT 1 FROM asset_rate WHERE asset_rate.user_id = asset.user_id AND (asset_rate.base_asset_id = asset.id OR asset_rate.quote_asset_id = asset.id))
 OR EXISTS (SELECT 1 FROM entry WHERE entry.asset_id = asset.id AND entry.user_id = asset.user_id)
-OR EXISTS (SELECT 1 FROM tournament_rule_price WHERE tournament_rule_price.asset_id = asset.id AND tournament_rule_price.user_id = asset.user_id)
+OR EXISTS (SELECT 1 FROM tournament_rule_price WHERE tournament_rule_price.asset_id = asset.id AND tournament_rule_price.user_id = asset.user_id AND tournament_rule_price.rule_id IN (${liveTournamentRuleIds(userId)}))
 OR EXISTS (SELECT 1 FROM user_setting WHERE user_setting.base_asset_id = asset.id AND user_setting.user_id = asset.user_id)
 OR EXISTS (SELECT 1 FROM ring_game WHERE ring_game.default_asset_id = asset.id AND ring_game.user_id = asset.user_id)
 OR EXISTS (SELECT 1 FROM tournament WHERE tournament.default_asset_id = asset.id AND tournament.user_id = asset.user_id))`;
+}
 
-const assetColumns = {
-	archivedAt: asset.archivedAt,
-	balance: assetBalance,
-	createdAt: asset.createdAt,
-	decimals: asset.decimals,
-	description: asset.description,
-	id: asset.id,
-	isFavorite: asset.isFavorite,
-	isReferenced: sql<boolean>`${assetIsReferenced}`.mapWith(Boolean),
-	kind: asset.kind,
-	name: asset.name,
-	unit: asset.unit,
-	updatedAt: asset.updatedAt,
-};
+function assetColumns(userId: string) {
+	return {
+		archivedAt: asset.archivedAt,
+		balance: assetBalance,
+		createdAt: asset.createdAt,
+		decimals: asset.decimals,
+		description: asset.description,
+		id: asset.id,
+		isFavorite: asset.isFavorite,
+		isReferenced: assetIsReferenced(userId).mapWith(Boolean),
+		kind: asset.kind,
+		name: asset.name,
+		unit: asset.unit,
+		updatedAt: asset.updatedAt,
+	};
+}
 
 async function selectAsset(db: Db, userId: string, id: string) {
 	const [found] = await db
-		.select(assetColumns)
+		.select(assetColumns(userId))
 		.from(asset)
 		.where(and(eq(asset.id, id), eq(asset.userId, userId)));
 	if (!found) {
@@ -199,13 +207,14 @@ export const assetRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "asset", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			const deleted = await ctx.db
 				.delete(asset)
 				.where(
 					and(
 						eq(asset.id, input.id),
 						eq(asset.userId, userId),
-						not(assetIsReferenced)
+						not(assetIsReferenced(userId))
 					)
 				)
 				.returning({ id: asset.id });
@@ -228,7 +237,7 @@ export const assetRouter = router({
 		.query(({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			return ctx.db
-				.select(assetColumns)
+				.select(assetColumns(userId))
 				.from(asset)
 				.where(
 					and(
@@ -271,6 +280,9 @@ export const assetRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "asset", input.id, userId);
+			if (input.kind !== undefined || input.decimals !== undefined) {
+				await collectUnreachableRules(ctx.db, userId);
+			}
 			const updated = await runAssetNameWrite(() =>
 				ctx.db
 					.update(asset)
@@ -301,7 +313,7 @@ export const assetRouter = router({
 												? undefined
 												: eq(asset.decimals, input.decimals)
 										),
-										not(assetIsReferenced)
+										not(assetIsReferenced(userId))
 									)
 						)
 					)

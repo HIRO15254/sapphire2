@@ -51,6 +51,7 @@ import {
 	updateEntry,
 } from "./entry-writes";
 import { type PlayEventOutput, toPlayEventOutput } from "./play-event-output";
+import { collectUnreachableRules } from "./rule-collection";
 import type { TournamentRuleInput } from "./tournament-rule";
 
 export const DEFAULT_TIME_ZONE = "Asia/Tokyo";
@@ -784,6 +785,7 @@ export async function discardLiveEntry(
 			message: "The entry can no longer be discarded",
 		});
 	}
+	await collectUnreachableRules(db, userId);
 }
 
 export async function attachProgress(
