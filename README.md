@@ -134,7 +134,7 @@ The project deploys to **Cloudflare Workers** (API) + **Cloudflare Pages** (Web)
 
 - **Preview**: Isolated Worker and D1 per PR, plus a PR branch deployment in the shared Pages project
 - **Dev**: Stable URLs with a D1 database recreated on each deployment; triggered by pushes to `dev` or manual dispatch
-- **Production**: Deployed from a published GitHub Release or manual dispatch
+- **Production**: Dispatched by `release.yml` when a release PR merges, or manually; the owner approves each run in the `production` environment
 
 See [docs/deploy.md](docs/deploy.md) for detailed setup instructions.
 

@@ -19,7 +19,7 @@ The Worker also serves the MCP endpoint (`/mcp`) and its OAuth discovery routes 
 | **Local** | `bun run dev` | `wrangler dev` (local Workers simulation) |
 | **Preview** | PR opened, synchronized, or reopened, except fork PRs, `release/*` PRs, and PRs that change only Markdown or `docs/` | Isolated Worker and D1 per PR; PR branch deployment in the shared Pages project |
 | **Dev** | Push to `dev` or workflow dispatch | Stable Worker and Pages URLs; D1 is recreated and seeded on each deploy |
-| **Production** | GitHub Release published or workflow dispatch | Deploy Worker + Pages after CI passes |
+| **Production** | Dispatch by `release.yml` after a release PR merges, or manual dispatch | Deploy Worker + Pages after CI passes and the owner approves the `production` environment |
 
 ## 2. Prerequisites
 
@@ -216,7 +216,7 @@ Update every workflow that deploys or cleans up Pages:
 
 ### Production Deployment
 
-`release.yml` publishes the tag and GitHub Release, then explicitly dispatches `production-deploy.yml` at that tag because releases created by the default `GITHUB_TOKEN` do not recursively start another workflow. `production-deploy.yml` also supports external `release: published` events and manual `workflow_dispatch` redeploys. The pipeline is CI → migration → [data audit](design/data-audits.md) → Worker deploy → Pages deploy. The audit runs `bun scripts/audit-data-model.ts --remote --database sapphire2-db` and can be rerun manually; its failure blocks both deployments.
+`release.yml` publishes the tag and GitHub Release, then explicitly dispatches `production-deploy.yml` at that tag because releases created by the default `GITHUB_TOKEN` do not recursively start another workflow. A manual `workflow_dispatch` redeploys. Publishing a Release by hand does not deploy: the workflow has no `release: published` trigger. The pipeline is CI → approval → migration → [data audit](design/data-audits.md) → Worker deploy → Pages deploy. The migration job runs in the GitHub environment `production`, which waits for the owner to approve the run (see [agent workflow](design/agent-workflow.md#github-hiro15254sapphire2)). The audit runs `bun scripts/audit-data-model.ts --remote --database sapphire2-db` and can be rerun manually; its failure blocks both deployments.
 
 `release.yml` then moves the release's Linear issues from Done to Released with [`scripts/release-linear-issues.ts`](../scripts/release-linear-issues.ts). The release's PRs are the merged PRs whose merge commit lies between the previous tag and the release merge, and the issues are the ones Linear linked to those PRs. Only issues in Done move. The step may fail without holding back the release.
 

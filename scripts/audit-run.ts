@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 export type AuditAgent = "claude" | "codex";
 
@@ -7,6 +8,10 @@ export interface AuditCommand {
 	command: string;
 	input: string;
 }
+
+export const AUDIT_CLAUDE_SETTINGS = fileURLToPath(
+	new URL("audit-claude-settings.json", import.meta.url)
+);
 
 const RUNS: Record<AuditAgent, { args: string[]; command: string }> = {
 	claude: {
@@ -17,6 +22,8 @@ const RUNS: Record<AuditAgent, { args: string[]; command: string }> = {
 			"--effort",
 			"xhigh",
 			"--dangerously-skip-permissions",
+			"--settings",
+			AUDIT_CLAUDE_SETTINGS,
 		],
 		command: "claude",
 	},
