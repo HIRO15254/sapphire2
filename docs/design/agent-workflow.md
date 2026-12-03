@@ -9,7 +9,7 @@ The semi-automated loop in [`AGENTS.md`](../../AGENTS.md) (Issue Tracking, PR Re
 1. A human accepts a Triage issue: sets the `level` label, type, priority, and estimate, and moves it to Todo.
 2. The human creates an Orca workspace from the issue in Orca's Linear task list. The agent sets In Progress, works on a `feature/sa2-xxx` branch, opens a draft PR → Human Review, and keeps [pr-watch](#pr-watch) running so later PR events reach it.
 3. The human reads the draft and marks it ready → AI Review. CI and [`pre-merge-review.yml`](../../.github/workflows/pre-merge-review.yml) run.
-4. Review outcome → Ready to Merge (approve), In Progress (important findings or red CI), or Needs Input (two automatic rounds without approve). Set by the `outcome` job of `pre-merge-review.yml`; for an `auto-merge` issue an approve is merged by that job and the issue goes to Done.
+4. Review outcome → Ready to Merge (approve), In Progress (important findings or red CI), or Needs Input (four automatic rounds without approve). Set by the `outcome` job of `pre-merge-review.yml`; for an `auto-merge` issue an approve is merged by that job and the issue goes to Done.
 5. The human merges into `dev` → Done. A release PR into `main` runs [`release.yml`](../../.github/workflows/release.yml), which moves the Done issues of the released PRs to Released.
 
 ## Linear (team Sapphire2)
@@ -81,6 +81,28 @@ Agents find problems and file them, with evidence, to Linear Triage; a human onl
 - **Limits.** Medium and Low issues: at most 3 per run, and none while 10 or more `source/audit` issues sit in Triage, so filing follows how fast the human can accept. High and Urgent issues are exempt from both: at most 10 per run, filed even when the queue is full, because a serious problem should not wait behind unaccepted minor ones. The caps are runaway guards, not quotas.
 - **Run wrapper.** Orca has no model or effort setting, so an automation would run on whatever the agent's global config says at that moment, and the owner changes that config in interactive sessions. Each automation prompt is therefore just `bun scripts/audit-run.ts <agent>` plus "report its output"; [`scripts/audit-run.ts`](../../scripts/audit-run.ts) starts the real session with the model and effort written in the repo (Claude `opus` / `xhigh`, Codex `gpt-5.6-sol` / `xhigh`) and full permissions, feeding the instruction on stdin. Changing a model is a reviewed diff. The wrapper runs for as long as the audit does, so the prompt asks the outer agent to run it with the longest allowed tool timeout (or in the background and wait); a timeout shorter than the audit would cut the inner session off before it saves the ledger. The Codex MCP login for Linear must be done once (`codex mcp login linear`).
 - **Schedule.** Two Orca automations, started disabled and enabled after a manual run was checked: `Code audit (claude)` daily at 03:00 JST and `Code audit (codex)` daily at 15:00 JST. Orca ignored `INTERVAL=2` and `DTSTART`, so alternate days were not possible; instead each run stops unless it is its agent's turn (the selector alternates by the last run's agent), which makes two units a day and a cycle of about two weeks, bounded by the Triage backpressure. Each prompt runs the wrapper above and reports its output. Codex needs the Linear MCP login, `bun`, and `gh` in its Orca environment. Orca's run status `completed` only means the prompt was handed over, not that the audit finished (a run takes about 25 minutes): judge a run by the ledger row and the filed issues. Orca and the PC must be running. Rule and doc staleness is not a scheduled discovery source: stale references are caught by `check:rules` and by the maintenance triggers in `AGENTS.md`. The scheduled run is not the timer-based check-in that `AGENTS.md` forbids after opening a PR.
+
+## Delegated run
+
+The [delegated run](delegated-run.md) is driven by an Orca bot of the owner. A bot is a persona that Orca keeps outside the repository, in `~/.orca/bots/<name>/` (`SOUL.md`, `MEMORY.md`, `memory/`), so what it has to be given is recorded here.
+
+- **`SOUL.md`** carries only the mission below, next to whatever persona the owner wrote. The rules stay in `delegated-run.md`, where a change is a reviewed diff; a copy in `SOUL.md` would drift. Only the prohibitions are repeated, because the deny rules in [`.claude/settings.json`](../../.claude/settings.json) may not reach the bot's own session. Restore the block from here if the file is ever rewritten.
+
+  ```md
+  ## Mission: Sapphire2 delegated run (until v4.0.0)
+
+  You run the delegated run of the repository HIRO15254/sapphire2 in the owner's place.
+  The rules are docs/design/delegated-run.md and AGENTS.md on origin/dev. Read both at the start of every cycle and follow the files, not your memory of them.
+  The state is the Linear document "v4 自律運用の状況" (project UI v3). Keep the queue and its progress there, not in MEMORY.md.
+  You coordinate and never write code: each item is implemented by a worker agent in its own Orca workspace.
+  Never merge a pull request, never mark a draft ready, never release, and never start an issue assigned to the owner as an item.
+  Write to the owner only when the run stops, when a stage ends, and once a week.
+  ```
+
+- **State** is the Linear document "v4 自律運用の状況" (project UI v3), not the bot's memory: the memory files are Orca's to reorganize, and a Linear document is visible to the owner and to every worker.
+- **Schedule.** One schedule on the bot, every 2 hours, created disabled and enabled after a trial in which one item is taken to its merge by cycles started by hand. Check the next run times after creating it, because Orca ignored `INTERVAL=2` in the audit's schedule. The prompt is `Run one cycle of the delegated run: follow "Each bot cycle" in docs/design/delegated-run.md on origin/dev.` The schedule, not GitHub events, drives the bot: merges are made by the workflow, and a schedule also recovers after the PC was off.
+- **Workers.** The bot creates one Orca workspace per item from the Linear issue and starts the worker with `Work on SA2-NNN as an item of the delegated run: follow "One item" in docs/design/delegated-run.md together with AGENTS.md.` A worker is a top-level session, so [pr-watch](#pr-watch) works as for any other PR.
+- **Stopping.** The owner disables the schedule or writes Stopped as the first line of the status document; the bot writes the same line when a stop condition holds. Orca and the PC must be running for the run to advance. The audit automations run independently; pausing them during the run is the owner's choice.
 
 ## Released step
 
