@@ -587,6 +587,65 @@ if (unscrubbedSeeds.length > 0) {
 	}
 }
 
+const NON_PRODUCTION_WORKFLOWS = [
+	".github/workflows/dev-deploy.yml",
+	".github/workflows/preview-cleanup.yml",
+	".github/workflows/preview-deploy.yml",
+];
+const NON_PRODUCTION_SECRET =
+	/^(?:PREVIEW_[A-Z0-9_]+|CLOUDFLARE_API_TOKEN|GITHUB_TOKEN)$/u;
+const WORKFLOW_EXPRESSION = /\$\{\{[\s\S]*?\}\}/gu;
+const SECRETS_ACCESS = /\bsecrets\b(?:\.(?<name>[\w-]+))?/gu;
+const INHERITED_SECRETS = /^\s*secrets:\s*inherit\b/gmu;
+
+const productionSecretsInNonProduction: string[] = [];
+const nonProductionWorkflowTexts = await Promise.all(
+	NON_PRODUCTION_WORKFLOWS.map((path) =>
+		readFile(path, "utf8").catch(() => undefined)
+	)
+);
+for (const [i, path] of NON_PRODUCTION_WORKFLOWS.entries()) {
+	const text = nonProductionWorkflowTexts[i];
+	if (text === undefined) {
+		productionSecretsInNonProduction.push(
+			`${path}: missing — update NON_PRODUCTION_WORKFLOWS when a non-production workflow is renamed`
+		);
+		continue;
+	}
+	for (const expression of text.matchAll(WORKFLOW_EXPRESSION)) {
+		for (const access of expression[0].matchAll(SECRETS_ACCESS)) {
+			const name = access.groups?.name;
+			if (name !== undefined && NON_PRODUCTION_SECRET.test(name)) {
+				continue;
+			}
+			const line = text
+				.slice(0, expression.index + access.index)
+				.split("\n").length;
+			productionSecretsInNonProduction.push(
+				name === undefined
+					? `${path}:${line}: \`${expression[0]}\` — name each secret as secrets.PREVIEW_<NAME>`
+					: `${path}:${line}: secrets.${name} — use the non-production secret PREVIEW_${name}`
+			);
+		}
+	}
+	for (const inherit of text.matchAll(INHERITED_SECRETS)) {
+		productionSecretsInNonProduction.push(
+			`${path}:${text.slice(0, inherit.index).split("\n").length}: \`secrets: inherit\` passes every repository secret — pass the PREVIEW_ ones by name`
+		);
+	}
+}
+
+if (productionSecretsInNonProduction.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: preview or dev workflow reads a secret outside the non-production allowlist"
+	);
+	console.error("  rule: docs/deploy.md (Repository Secrets, SA2-507)");
+	for (const hit of productionSecretsInNonProduction) {
+		console.error(`  ${hit}`);
+	}
+}
+
 const PAID_API_CALL =
 	/new OpenAI\(|ctx\.openaiApiKey|ctx\.googleMapsApiKey|places\.googleapis\.com/u;
 const UNMETERED_PROCEDURE = /\b(?:protectedProcedure|publicProcedure)\b/u;
