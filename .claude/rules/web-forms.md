@@ -16,6 +16,7 @@ All forms in `apps/web` are built with [`@tanstack/react-form`](https://tanstack
 5. **No placeholder UI copy.** `placeholder="e.g. …"` is banned, and example text must not be moved into `Field.description` either — drop it entirely.
 6. **Required / optional visibility**: required fields are marked with `<Field required>` (renders a `*` in `destructive-text`). Unmarked fields are implicitly optional. **The mark and the schema must agree**: a field rendered required must use a required validator — an optional numeric validator under a red `*` let blanks save as 0 and corrupted P/L (SA2-113).
 7. **Mobile form dialogs are bottom sheets** — see [`web-ui.md`](web-ui.md) (Drawer, not Dialog) and the sheet patterns in [`web-theme.md`](web-theme.md).
+8. **`onSubmit` awaits the caller's promise.** A form hook's `onSubmit` prop is `(value) => void | Promise<void>` and the form's handler awaits it, so `isSubmitting` covers the request and `FormSheet` blocks a second Save (SA2-523). Reference: [`use-tag-name-form.ts`](../../apps/web/src/shared/components/management/tag-name-form/use-tag-name-form.ts).
 
 ## Reference implementations
 
