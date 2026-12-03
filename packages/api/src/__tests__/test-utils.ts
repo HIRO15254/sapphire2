@@ -87,7 +87,7 @@ function applyProjection(
 	projection: Record<string, unknown> | undefined,
 	rows: MockRow[]
 ): MockRow[] {
-	if (!projection) {
+	if (!projection || Object.values(projection).some((v) => is(v, Column))) {
 		return rows;
 	}
 	const aggregateEntry = Object.entries(projection).find(([, value]) =>
