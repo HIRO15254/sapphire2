@@ -44,11 +44,20 @@ test("registers a passkey in Settings and signs back into the same account", asy
 			authenticatorId,
 		});
 		expect(
-			registered.credentials.map(({ isResidentCredential, rpId }) => ({
-				isResidentCredential,
-				rpId,
-			}))
-		).toEqual([{ isResidentCredential: true, rpId: "localhost" }]);
+			registered.credentials.map(
+				({ isResidentCredential, rpId, userName }) => ({
+					isResidentCredential,
+					rpId,
+					userName,
+				})
+			)
+		).toEqual([
+			{
+				isResidentCredential: true,
+				rpId: "localhost",
+				userName: account.email,
+			},
+		]);
 
 		await page.reload();
 		await expect(page.getByText(passkeyName, { exact: true })).toBeVisible();

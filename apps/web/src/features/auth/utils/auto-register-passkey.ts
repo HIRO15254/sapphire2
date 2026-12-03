@@ -14,12 +14,18 @@ export async function autoRegisterPasskey(): Promise<boolean> {
 			return false;
 		}
 		const outcome = await runAuthRequest(
-			authClient.passkey.addPasskey({
+			authClient.passkey.addPasskey({ useAutoRegister: true })
+		);
+		if (outcome.kind !== "ok" || !outcome.data) {
+			return false;
+		}
+		await runAuthRequest(
+			authClient.passkey.updatePasskey({
+				id: outcome.data.id,
 				name: describeCurrentDevice(),
-				useAutoRegister: true,
 			})
 		);
-		return outcome.kind === "ok" && Boolean(outcome.data);
+		return true;
 	} catch {
 		return false;
 	}

@@ -137,6 +137,16 @@ macOS"). In the form this is a `defaultValue`, not a placeholder — accepted or
 the passkey ends up with a real name either way (placeholders are banned by
 [`web-forms.md`](../../.claude/rules/web-forms.md)).
 
+The label is only the passkey row's `name`, never part of the registration.
+`@better-auth/passkey` uses a `name` passed to `addPasskey` as the WebAuthn `user.name`,
+which the authenticator stores and password managers and account pickers show; a device
+label there made every credential read "Chrome on macOS" instead of the account, and a
+rename in Settings could not change it. Both paths therefore register without a name, so
+`user.name` is the account email, and then set the label on the stored row with
+`updatePasskey`. A failed label leaves the passkey registered and unnamed ("Passkey" in the
+list, renamable): the automatic path stays silent, the form says so in a toast. The
+[E2E spec](../../e2e/passkeys.spec.ts) checks the credential's `userName` (SA2-528).
+
 The detection tables are ordered most-specific-first because browsers impersonate each
 other: Edge, Opera and Samsung Internet all carry `Chrome/`, Chrome carries `Safari/`,
 Android carries `Linux`, and ChromeOS carries `X11`. iPadOS 13+ Safari requests desktop
@@ -173,6 +183,11 @@ Affordances are hidden, not shown-and-broken, where `PublicKeyCredential` is abs
 The list handles better-auth's resolved `{ data: null, error }` response as an error,
 rather than mistaking it for an empty list; a rejected request is also handled. The
 failure state replaces only the list, retaining "Add passkey" and offering `Retry`.
+
+Adding a passkey needs a sign-in from the last day
+([session freshness](mcp-and-oauth.md#browser-sessions-rate-limiting-and-trpc-origin)).
+For an older session the add sheet says so and offers "Sign in again" instead of the
+server's "Session is not fresh".
 
 `refreshPasskeys` is sequence-guarded rather than re-entry-guarded. Two refreshes can
 legitimately overlap (a `Retry` press while the refresh that follows a delete is still in
