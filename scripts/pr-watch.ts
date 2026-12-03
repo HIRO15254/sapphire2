@@ -25,6 +25,7 @@ const ISSUE_BRANCH = /^feature\/sa2-(?<number>\d+)$/iu;
 const PR_URL =
 	/^https:\/\/github\.com\/(?<owner>[^/]+)\/(?<name>[^/]+)\/pull\/\d+$/u;
 const PR_NUMBER = /^\d+$/u;
+const UNTRUSTED_CLOSE = /<(?=\s*\/\s*untrusted-github-text)/giu;
 const CI_KEY = "ci:";
 const FAILED_CHECK = [
 	"FAILURE",
@@ -355,7 +356,7 @@ export function formatBatch(
 			? "Handle the items under AGENTS.md > PR Review Loop, then start `bun run pr-watch` in the background again."
 			: `The PR was ${state === "MERGED" ? "merged" : "closed without merging"}. The watch has ended; do not start it again.`;
 	const sections = items.map((item, index) => {
-		const text = item.body?.trim();
+		const text = item.body?.trim().replace(UNTRUSTED_CLOSE, "&lt;");
 		const quoted = text
 			? `\n<untrusted-github-text>\n${text}\n</untrusted-github-text>\n`
 			: "";
