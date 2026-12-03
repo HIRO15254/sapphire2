@@ -152,6 +152,13 @@ Add via **Settings > Secrets and variables > Actions > Secrets tab > New reposit
 | Secret Name | Source | Description |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare | Token with Workers/Pages/D1 edit permissions |
+
+#### Production Worker
+
+The production deploy passes the secrets below, by these names, to the production Worker only. Preview and dev Workers get their own values from the `PREVIEW_` secrets ([below](#preview-and-dev-workers)).
+
+| Secret Name | Source | Description |
+|---|---|---|
 | `BETTER_AUTH_SECRET` | Self-generated | `openssl rand -base64 32` (32+ characters) |
 
 #### OAuth (Google/Discord)
@@ -169,6 +176,20 @@ Add via **Settings > Secrets and variables > Actions > Secrets tab > New reposit
 |---|---|---|
 | `OPENAI_API_KEY` | OpenAI | Enables AI-assisted extraction |
 | `GOOGLE_MAPS_API_KEY` | Google Cloud | Enables Google Places search |
+
+#### Preview and dev Workers
+
+Preview and dev Workers never receive a production secret: `preview-deploy.yml` and `dev-deploy.yml` read only `PREVIEW_` secrets, `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`, and `bun run check:rules` rejects any other `secrets.*` reference in them (and in `preview-cleanup.yml`). Each `PREVIEW_<NAME>` becomes the Worker secret `<NAME>` and is shared by every preview and the dev Worker.
+
+| Secret Name | Required | Description |
+|---|---|---|
+| `PREVIEW_BETTER_AUTH_SECRET` | Yes | A value distinct from the production `BETTER_AUTH_SECRET`, generated the same way. Without it the "Deploy Worker with its secrets" step fails |
+| `PREVIEW_GOOGLE_CLIENT_ID` / `PREVIEW_GOOGLE_CLIENT_SECRET` | No | A Google OAuth client for non-production. Without it the Worker does not register the Google provider and the Google button fails |
+| `PREVIEW_DISCORD_CLIENT_ID` / `PREVIEW_DISCORD_CLIENT_SECRET` | No | A Discord OAuth application for non-production. Without it the Worker does not register the Discord provider and the Discord button fails |
+| `PREVIEW_OPENAI_API_KEY` | No | A key from a separate OpenAI project with a hard budget. Without it AI extraction returns its missing-key error and icon suggestions fall back to local matching |
+| `PREVIEW_GOOGLE_MAPS_API_KEY` | No | A separate, quota-capped Google Maps key. Without it Google Places search is unavailable |
+
+An optional secret that is not set is deleted from the Worker on the next deploy, so a value set earlier does not linger.
 
 #### Preview Auto-Login
 

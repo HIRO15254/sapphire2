@@ -235,14 +235,18 @@ jobs:
         working-directory: apps/server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          BETTER_AUTH_SECRET: ${{ secrets.PREVIEW_BETTER_AUTH_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.PREVIEW_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.PREVIEW_GOOGLE_CLIENT_SECRET }}
+          DISCORD_CLIENT_ID: ${{ secrets.PREVIEW_DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.PREVIEW_DISCORD_CLIENT_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.PREVIEW_OPENAI_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.PREVIEW_GOOGLE_MAPS_API_KEY }}
         run: |
+          if [ -z "$BETTER_AUTH_SECRET" ]; then
+            echo "::error::the PREVIEW_BETTER_AUTH_SECRET repository secret is not set — preview and dev Workers never receive production secrets (docs/deploy.md)"
+            exit 1
+          fi
           secrets_file="${RUNNER_TEMP}/worker-secrets.json"
           trap 'rm -f "$secrets_file"' EXIT
           (umask 077 && jq -n '[ "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "OPENAI_API_KEY", "GOOGLE_MAPS_API_KEY" ] | map({ key: ., value: (env[.] // "") }) | from_entries' > "$secrets_file")

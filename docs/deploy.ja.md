@@ -152,6 +152,13 @@ bunx wrangler d1 create sapphire2-db
 | Secret 名 | 取得元 | 説明 |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare | Workers/Pages/D1 編集権限付きトークン |
+
+#### 本番 Worker
+
+本番デプロイは、次の secret をこの名前のまま本番 Worker にだけ渡します。プレビューと dev の Worker には `PREVIEW_` の secret から別の値を渡します（[後述](#プレビューと-dev-の-worker)）。
+
+| Secret 名 | 取得元 | 説明 |
+|---|---|---|
 | `BETTER_AUTH_SECRET` | 自分で生成 | `openssl rand -base64 32` で32文字以上 |
 
 #### OAuth（Google/Discord）
@@ -169,6 +176,20 @@ bunx wrangler d1 create sapphire2-db
 |---|---|---|
 | `OPENAI_API_KEY` | OpenAI | AI 抽出を有効化 |
 | `GOOGLE_MAPS_API_KEY` | Google Cloud | Google Places 検索を有効化 |
+
+#### プレビューと dev の Worker
+
+プレビューと dev の Worker には本番の secret を渡しません。`preview-deploy.yml` と `dev-deploy.yml` が読む secret は `PREVIEW_` で始まるものと `CLOUDFLARE_API_TOKEN`、`GITHUB_TOKEN` だけで、`bun run check:rules` はそれ以外の `secrets.*` の参照を拒否します（`preview-cleanup.yml` も対象）。`PREVIEW_<NAME>` は Worker の secret `<NAME>` になり、すべてのプレビューと dev の Worker で共有します。
+
+| Secret 名 | 必須 | 説明 |
+|---|---|---|
+| `PREVIEW_BETTER_AUTH_SECRET` | はい | 本番の `BETTER_AUTH_SECRET` とは別の値を同じ方法で生成する。未設定だと「Deploy Worker with its secrets」の step が失敗する |
+| `PREVIEW_GOOGLE_CLIENT_ID` / `PREVIEW_GOOGLE_CLIENT_SECRET` | いいえ | 非本番用の Google OAuth クライアント。未設定なら Worker は Google の provider を登録せず、Google のボタンは失敗する |
+| `PREVIEW_DISCORD_CLIENT_ID` / `PREVIEW_DISCORD_CLIENT_SECRET` | いいえ | 非本番用の Discord OAuth アプリケーション。未設定なら Worker は Discord の provider を登録せず、Discord のボタンは失敗する |
+| `PREVIEW_OPENAI_API_KEY` | いいえ | hard budget を付けた別の OpenAI プロジェクトのキー。未設定なら AI 抽出は missing-key エラーを返し、アイコン候補はローカルの照合に戻る |
+| `PREVIEW_GOOGLE_MAPS_API_KEY` | いいえ | 本番とは別の、クォータを絞った Google Maps キー。未設定なら Google Places 検索は使えない |
+
+任意の secret を設定していない場合、次のデプロイでその secret を Worker から削除するので、以前の値は残りません。
 
 #### プレビュー自動ログイン
 
