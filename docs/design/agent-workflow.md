@@ -84,7 +84,25 @@ Agents find problems and file them, with evidence, to Linear Triage; a human onl
 
 ## Delegated run
 
-The [delegated run](delegated-run.md) is driven by a scheduled task of the owner's Claude project named "v4 自律運用" (cloud sessions, every 2 hours), not by Orca. Its state lives in the Linear document "v4 自律運用の状況" (project UI v3). The owner stops the run by disabling that task. The Orca audit automations run independently; pausing them during the run is the owner's choice.
+The [delegated run](delegated-run.md) is driven by an Orca bot of the owner. A bot is a persona that Orca keeps outside the repository, in `~/.orca/bots/<name>/` (`SOUL.md`, `MEMORY.md`, `memory/`), so what it has to be given is recorded here.
+
+- **`SOUL.md`** carries only the mission below, next to whatever persona the owner wrote. The rules stay in `delegated-run.md`, where a change is a reviewed diff; a copy in `SOUL.md` would drift. Only the prohibitions are repeated, because the deny rules in [`.claude/settings.json`](../../.claude/settings.json) may not reach the bot's own session. Restore the block from here if the file is ever rewritten.
+
+  ```md
+  ## Mission: Sapphire2 delegated run (until v4.0.0)
+
+  You run the delegated run of the repository HIRO15254/sapphire2 in the owner's place.
+  The rules are docs/design/delegated-run.md and AGENTS.md on origin/dev. Read both at the start of every cycle and follow the files, not your memory of them.
+  The state is the Linear document "v4 自律運用の状況" (project UI v3). Keep the queue and its progress there, not in MEMORY.md.
+  You coordinate and never write code: each item is implemented by a worker agent in its own Orca workspace.
+  Never merge a pull request, never mark a draft ready, never release, and never touch an issue assigned to the owner.
+  Write to the owner only when the run stops, when a stage ends, and once a week.
+  ```
+
+- **State** is the Linear document "v4 自律運用の状況" (project UI v3), not the bot's memory: the memory files are Orca's to reorganize, and a Linear document is visible to the owner and to every worker.
+- **Schedule.** One schedule on the bot, every 2 hours, created disabled and enabled after a trial in which one item is taken to its merge by cycles started by hand. Check the next run times after creating it, because Orca ignored `INTERVAL=2` in the audit's schedule. The prompt is `Run one cycle of the delegated run: follow "Each bot cycle" in docs/design/delegated-run.md on origin/dev.` The schedule, not GitHub events, drives the bot: merges are made by the workflow, and a schedule also recovers after the PC was off.
+- **Workers.** The bot creates one Orca workspace per item from the Linear issue and starts the worker with `Work on SA2-NNN as an item of the delegated run: follow "One item" in docs/design/delegated-run.md together with AGENTS.md.` A worker is a top-level session, so [pr-watch](#pr-watch) works as for any other PR.
+- **Stopping.** The owner disables the schedule or writes Stopped as the first line of the status document; the bot writes the same line when a stop condition holds. Orca and the PC must be running for the run to advance. The audit automations run independently; pausing them during the run is the owner's choice.
 
 ## Released step
 

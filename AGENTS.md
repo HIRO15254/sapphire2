@@ -86,7 +86,7 @@ Work is tracked in Linear (team **Sapphire2**, issue prefix `SA2-`). Multi-phase
   - Type (label group `type`) follows the conventional commit type the fix would use: `fix` → Bug, `feat` → Feature, `refactor` / `perf` / `style` → Improvement, `chore` / `ci` / `build` / `docs` / `test` → Chore.
   - Priority: Urgent = production is broken, data is lost, or a security hole is open. High = blocks the current project phase or breaks a main flow. Medium = the default for planned work. Low = cleanup and nice-to-have.
   - Estimate (T-shirt) is the size of the change: XS = about one file, or copy/style only. S = contained in one feature folder. M = a small change across `packages/api` and `apps/web`. L = includes a migration or spans several screens. XL = too big; split it into phases before starting. The Linear MCP takes numbers: XS 1, S 2, M 3, L 5, XL 8.
-- **Never set or change the `level` label.** The human sets it when accepting an issue from Triage, and it decides the human gates. `supervised`: the user starts and watches the session, then reviews the draft and merges. `auto-fix`: the agent works alone; the human reviews the draft and merges. `auto-merge`: no human gate after Triage — the PR opens ready and the `outcome` job merges it once CI and the automated review pass. An agent picking `auto-merge` would approve its own work; the one exception is the delegated run's agent (see [Delegated Run](#delegated-run-until-v400)). The other label groups are `type` and `source` (discovery origin: `review` / `audit`; `prod-error` and `ui-patrol` are retired until their discovery source exists; set it on every issue a discovery run files, never otherwise); don't create labels, and don't reuse the retired `UI` / `development` — the area of a change is read from its diff.
+- **Never set or change the `level` label.** The human sets it when accepting an issue from Triage, and it decides the human gates. `supervised`: the user starts and watches the session, then reviews the draft and merges. `auto-fix`: the agent works alone; the human reviews the draft and merges. `auto-merge`: no human gate after Triage — the PR opens ready and the `outcome` job merges it once CI and the automated review pass. An agent picking `auto-merge` would approve its own work; the one exception is the delegated run's bot (see [Delegated Run](#delegated-run-until-v400)). The other label groups are `type` and `source` (discovery origin: `review` / `audit`; `prod-error` and `ui-patrol` are retired until their discovery source exists; set it on every issue a discovery run files, never otherwise); don't create labels, and don't reuse the retired `UI` / `development` — the area of a change is read from its diff.
 - **Discovery runs file to Triage and never write code.** The scheduled code audit ([`.claude/skills/audit/SKILL.md`](.claude/skills/audit/SKILL.md)) and the review's `[pre-existing]` filing produce only evidenced Triage issues (file and line, reproduction), at most 3 Medium/Low issues per audit run (High and Urgent: up to 10, and never held back by a full Triage queue), after a duplicate search. Their schedule is an Orca automation, so the no-timer-based-check-in rule under PR Review Loop does not apply to them.
 - **Don't post project updates or set project health.** The phase issues already hold status, decisions, and blockers; a second report drifts from them.
 - **Record every decision that changes the spec in the issue, not only in the PR.** An answered open question, a control dropped because the schema can't persist it, a user-directed change that overrides the design, a phase split, a deviation from the design file. PRs are per-diff and get merged away; the issue is what the next phase reads.
@@ -108,13 +108,14 @@ The automated reviewer ([`pre-merge-review.yml`](.github/workflows/pre-merge-rev
 
 ## Delegated Run (until v4.0.0)
 
-The owner may hand a queue of issues to a scheduled agent ([`docs/design/delegated-run.md`](docs/design/delegated-run.md)). While that run is active, its agent — and no other — follows that document where it differs from this file:
+The owner may hand a queue of issues to an Orca bot ([`docs/design/delegated-run.md`](docs/design/delegated-run.md)). While that run is active, the bot and the workers it starts — and no other agent — follow that document where it differs from this file:
 
-- It sets `auto-merge` on the issues of the run's queue and on the issues it splits from them, and on nothing else.
-- It looks at its open PRs once per scheduled run instead of keeping `pr-watch`; the no-timer-based-check-in rule does not apply to it.
-- It keeps edits to `.claude/**` and `AGENTS.md` out of feature PRs and collects them in the stage's rule-update issue, because one such line makes the workflow refuse the auto-merge.
+- The bot sets `auto-merge` on the issues of the run's queue and on the issues split from them, and on nothing else. A worker never sets it.
+- The bot looks at the run's open PRs once per scheduled cycle; its schedule is an Orca automation, not the timer-based check-in forbidden above. A worker keeps `pr-watch` as usual.
+- A worker decides an open point by the order in that document and records it in the issue instead of waiting at Needs Input.
+- Feature PRs carry no edit to `.claude/**` or `AGENTS.md`; those edits are collected in the stage's rule-update issue, because one such line makes the workflow refuse the auto-merge.
 
-It still never merges, never marks a draft ready, and never releases.
+Neither the bot nor a worker merges, marks a draft ready, or releases.
 
 ## Web UI Essentials (cross-cutting)
 

@@ -21,5 +21,5 @@ Division of labor with [`.claude/rules/`](../../.claude/rules/): rule files hold
 | [`cryst-exceptions.md`](cryst-exceptions.md) | Exceptions policy for future Cryst screens: record local departures with reasons, promote repeated needs to the design system, and remove obsolete exceptions |
 | [`testing-and-tooling.md`](testing-and-tooling.md) | Test mechanisms, D1 integration, HTTP/browser boundaries, Vitest, CI, migrations, seed/restore and `check-rules.ts`. Rules live in [testing.md](../../.claude/rules/testing.md); commands in the [run guide](../testing-environment.ja.md) |
 | [`pr-review.md`](pr-review.md) | Automated PR review loop, gating, state and severity rubric |
-| [`delegated-run.md`](delegated-run.md) | Time-limited delegated run to v4.0.0: what the scheduled agent may do, the two merge routes, parking and stop conditions |
+| [`delegated-run.md`](delegated-run.md) | Time-limited delegated run to v4.0.0: what the Orca bot and its workers may do, the two merge routes, parking and stop conditions |
 | [`agent-workflow.md`](agent-workflow.md) | Settings outside the repo that the agent loop relies on: Linear statuses and GitHub integration, GitHub rulesets / merge settings / secrets, Orca base ref and setup, per-agent hooks, the release Released step |
