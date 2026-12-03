@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubWebAuthnSupport } from "@/__tests__/test-utils";
 import { usePasskeys } from "@/features/settings/pages/settings-page/passkeys/use-passkeys";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 
 const mocks = vi.hoisted(() => ({
 	deletePasskey: vi.fn(),
@@ -301,9 +302,9 @@ describe("usePasskeys", () => {
 		expect(result.current.isDeletePending).toBe(false);
 	});
 
-	it("clears the pending flag even when the delete rejects", async () => {
+	it("reports a delete that never reaches the server and clears the pending flag", async () => {
 		mocks.listUserPasskeys.mockResolvedValue({ data: [PASSKEY_A] });
-		mocks.deletePasskey.mockRejectedValue(new Error("offline"));
+		mocks.deletePasskey.mockRejectedValue(new TypeError("Failed to fetch"));
 
 		const { result } = renderHook(() => usePasskeys());
 		await waitFor(() => expect(result.current.loading).toBe(false));
@@ -311,9 +312,14 @@ describe("usePasskeys", () => {
 			result.current.onDeleteTargetChange(PASSKEY_A);
 		});
 		await act(async () => {
-			await expect(result.current.onDeletePasskey()).rejects.toThrow("offline");
+			await result.current.onDeletePasskey();
 		});
 
+		expect(mocks.toastError).toHaveBeenCalledWith(
+			"Couldn't remove the passkey",
+			{ description: AUTH_UNREACHABLE_MESSAGE }
+		);
+		expect(result.current.deleteTarget).toEqual(PASSKEY_A);
 		expect(result.current.isDeletePending).toBe(false);
 	});
 
@@ -463,6 +469,31 @@ describe("usePasskeys", () => {
 			await first;
 		});
 		expect(result.current.isRenamePending).toBe(false);
+	});
+
+	it("keeps the rename sheet of another passkey open when an earlier rename finishes", async () => {
+		mocks.listUserPasskeys.mockResolvedValue({ data: [PASSKEY_A, PASSKEY_B] });
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		mocks.updatePasskey.mockReturnValue(promise);
+
+		const { result } = renderHook(() => usePasskeys());
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		act(() => {
+			result.current.onRenameTargetChange(PASSKEY_A);
+		});
+		let first: Promise<void> | undefined;
+		act(() => {
+			first = result.current.onRenamePasskey("Work laptop");
+		});
+		act(() => {
+			result.current.onRenameTargetChange(PASSKEY_B);
+		});
+
+		await act(async () => {
+			resolve({ data: { passkey: PASSKEY_A } });
+			await first;
+		});
+		expect(result.current.renameTarget).toEqual(PASSKEY_B);
 	});
 
 	it("ignores a second delete while one is in flight", async () => {

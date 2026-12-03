@@ -5,6 +5,7 @@ import {
 	OAUTH_AUTHORIZE_SEARCH,
 	stubLocation,
 } from "@/__tests__/test-utils";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 import { useSignIn } from "../use-sign-in";
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +31,6 @@ vi.mock("@/lib/auth-client", () => ({
 			passkey: mocks.passkey,
 			social: mocks.social,
 		},
-		useSession: () => ({ isPending: false }),
 	},
 }));
 
@@ -48,10 +48,7 @@ describe("useSignIn", () => {
 		});
 	}
 	it("enters the app and offers a passkey after password sign-in", async () => {
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onSuccess();
-			return Promise.resolve();
-		});
+		mocks.email.mockResolvedValue({ data: { user: {} }, error: null });
 		const { result } = renderHook(() => useSignIn());
 		await submit(result);
 		expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
@@ -59,10 +56,7 @@ describe("useSignIn", () => {
 	});
 	it("resumes OAuth without offering a passkey", async () => {
 		stubLocation({ search: OAUTH_AUTHORIZE_SEARCH });
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onSuccess();
-			return Promise.resolve();
-		});
+		mocks.email.mockResolvedValue({ data: { user: {} }, error: null });
 		const { result } = renderHook(() => useSignIn());
 		await submit(result);
 		const url = new URL(locationAssignCalls()[0]?.[0] as string);
@@ -75,14 +69,22 @@ describe("useSignIn", () => {
 		expect(mocks.offer).not.toHaveBeenCalled();
 	});
 	it("surfaces failures without offering a passkey", async () => {
-		mocks.email.mockImplementation((_value, callbacks) => {
-			callbacks.onError({ error: { message: "Unavailable" } });
-			return Promise.resolve();
+		mocks.email.mockResolvedValue({
+			data: null,
+			error: { message: "Unavailable", status: 503 },
 		});
 		const { result } = renderHook(() => useSignIn());
 		await submit(result);
 		expect(result.current.errorMessage).toBe("Unavailable");
 		expect(mocks.offer).not.toHaveBeenCalled();
+	});
+	it("tells the user the server could not be reached when the request fails", async () => {
+		mocks.email.mockRejectedValue(new TypeError("Failed to fetch"));
+		const { result } = renderHook(() => useSignIn());
+		await submit(result);
+		expect(result.current.errorMessage).toBe(AUTH_UNREACHABLE_MESSAGE);
+		expect(result.current.isSubmitting).toBe(false);
+		expect(mocks.navigate).not.toHaveBeenCalled();
 	});
 	it("keeps a cancelled passkey ceremony silent", async () => {
 		mocks.passkey.mockResolvedValue({
@@ -110,7 +112,7 @@ describe("useSignIn", () => {
 		});
 		expect(mocks.passkey).toHaveBeenCalledTimes(1);
 		await act(async () => {
-			resolve({ data: { session: {} } });
+			resolve({ data: { session: {} }, error: null });
 			await first;
 		});
 		expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
@@ -118,6 +120,7 @@ describe("useSignIn", () => {
 	});
 	it("reports passkey failures", async () => {
 		mocks.passkey.mockResolvedValue({
+			data: null,
 			error: { message: "No passkey available" },
 		});
 		const { result } = renderHook(() => useSignIn());
@@ -151,5 +154,20 @@ describe("useSignIn", () => {
 		expect(result.current.errorMessage).toBe(
 			"This email is already registered. Sign in the way you did before, then link Google in Settings."
 		);
+	});
+	it("drops the social error from the address bar so it does not come back", () => {
+		window.history.replaceState(
+			null,
+			"",
+			"/login?client_id=c1&response_type=code&socialError=google&error=account_not_linked"
+		);
+		const first = renderHook(() => useSignIn());
+		expect(first.result.current.errorMessage).toContain("link Google");
+		expect(window.location.search).toBe("?client_id=c1&response_type=code");
+		first.unmount();
+
+		const second = renderHook(() => useSignIn());
+		expect(second.result.current.errorMessage).toBeNull();
+		window.history.replaceState(null, "", "/");
 	});
 });

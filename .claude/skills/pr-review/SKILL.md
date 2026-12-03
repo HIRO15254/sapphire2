@@ -49,4 +49,4 @@ End with the existing machine-readable trailer; keep `resolved` as original `pat
 
 Use `changes-requested` only for established important findings. When `--round` is at least `--max` and findings remain, add before the trailer: 次の自動レビューはありません。必要なら `re-review` ラベルで要求してください。
 
-The workflow's two-round limit is unchanged. A local invocation is report-only unless explicitly given `--post`.
+The workflow runs at most four automatic rounds (`MAX_AUTO_ROUNDS`). A local invocation is report-only unless explicitly given `--post`.

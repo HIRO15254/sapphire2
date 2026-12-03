@@ -1,4 +1,4 @@
-import { handTag } from "@sapphire2/db/schema/hand-tag";
+import { handTag, handTagLink } from "@sapphire2/db/schema/hand-tag";
 import {
 	createTagRouter,
 	type Tag,
@@ -13,6 +13,7 @@ export const handTagRouter = createTagRouter<
 	typeof tagUpdateInputSchema
 >({
 	createInputSchema: tagCreateInputSchema,
+	link: handTagLink,
 	nameIndex: "hand_tag_name_uq",
 	selection: tagSelection(handTag),
 	table: handTag,

@@ -51,6 +51,20 @@ const CHECKS: Check[] = [
 		rule: ".claude/rules/web-theme.md",
 	},
 	{
+		excludePath: /__tests__|\.test\.|shared\/hooks\/use-media-query\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "matchMedia outside useMediaQuery — read media queries through shared/hooks/use-media-query.ts",
+		pattern: /\bmatchMedia\s*\(/u,
+		rule: "docs/design/web-platform.md (SA2-545)",
+	},
+	{
+		excludePath: /__tests__|\.test\.|shared\/hooks\/use-is-desktop\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "raw min-width media query — decide the desktop layout with useIsDesktop",
+		pattern: /\(\s*min-width\s*:/u,
+		rule: "docs/design/web-platform.md (SA2-545)",
+	},
+	{
 		excludePath: /__tests__|\.test\./u,
 		globs: ["apps/web/src/**/*.tsx"],
 		name: '<input type="number"> — use type="text" inputMode="numeric"',
@@ -82,6 +96,29 @@ const CHECKS: Check[] = [
 		name: "raw queryClient cache write in a feature — use optimistic-update helpers",
 		pattern: /queryClient\.(?:setQueryData|setQueriesData)\b/u,
 		rule: ".claude/rules/web-data-fetching.md (SA2-162)",
+	},
+	{
+		excludePath: /__tests__|\.test\.|shared\/lib\/session\.ts$/u,
+		globs: ["apps/web/src/**/*.{ts,tsx}"],
+		name: "session read outside shared/lib/session.ts — use resolveSession or sessionQueryOptions",
+		pattern: /authClient\s*\.\s*(?:getSession|useSession)\b/u,
+		rule: "docs/design/web-platform.md (Session resolution, SA2-477)",
+	},
+	{
+		globs: ["apps/web/src/routes/**/*.{ts,tsx}"],
+		name: "navigator.onLine in a route — decide from the session outcome, not the network flag",
+		pattern: /navigator\s*\.\s*onLine\b/u,
+		rule: "docs/design/web-platform.md (Session resolution, SA2-495)",
+	},
+	{
+		excludePath: /__tests__|\.test\.|login-continuation\.ts$/u,
+		globs: [
+			"apps/web/src/routes/login.tsx",
+			"apps/web/src/features/auth/**/*.{ts,tsx}",
+		],
+		name: "login query read outside login-continuation.ts — read the raw browser query there",
+		pattern: /\buseSearch\s*\(|\blocation\s*\.\s*search\b/u,
+		rule: "docs/design/mcp-and-oauth.md (Web login continuation, SA2-517)",
 	},
 	{
 		excludePath: /__tests__|\.test\./u,
@@ -273,6 +310,58 @@ if (featureHits.length > 0) {
 	}
 }
 
+const MOCK_BOUNDARY_GLOB = "apps/web/src/**/*.{ts,tsx}";
+const MOCK_BOUNDARY_TEST_PATH = /__tests__\/|\.test\.tsx?$/u;
+const MOCK_BOUNDARY_PATTERN =
+	/vi\.(?:mock|doMock)\(\s*["'`](?:[^"'`]*\/ui\/|vaul["'`]|@tanstack\/(?:react-)?query[\w-]*["'`])|as\s+unknown\s+as\s+QueryClient\b/gu;
+const MOCK_BOUNDARY_ALLOWLIST = new Set([
+	"apps/web/src/__tests__/authenticated-shell.test.tsx",
+	"apps/web/src/utils/__tests__/optimistic-update.test.ts",
+]);
+
+const mockBoundaryHits: string[] = [];
+const allowlistedViolations = new Set<string>();
+for await (const scannedPath of new Glob(MOCK_BOUNDARY_GLOB).scan(".")) {
+	const path = normalizeRulePath(scannedPath);
+	if (IGNORED_DIRS.test(path) || !MOCK_BOUNDARY_TEST_PATH.test(path)) {
+		continue;
+	}
+	const text = await readFile(path, "utf8");
+	const matches = [...text.matchAll(MOCK_BOUNDARY_PATTERN)];
+	if (matches.length === 0) {
+		continue;
+	}
+	if (MOCK_BOUNDARY_ALLOWLIST.has(path)) {
+		allowlistedViolations.add(path);
+		continue;
+	}
+	const lines = text.split("\n");
+	for (const match of matches) {
+		const line = text.slice(0, match.index).split("\n").length;
+		mockBoundaryHits.push(`${path}:${line}: ${lines[line - 1]?.trim()}`);
+	}
+}
+for (const path of MOCK_BOUNDARY_ALLOWLIST) {
+	if (!allowlistedViolations.has(path)) {
+		mockBoundaryHits.push(
+			`${path}: no longer fakes a primitive or the QueryClient — remove it from MOCK_BOUNDARY_ALLOWLIST`
+		);
+	}
+}
+
+if (mockBoundaryHits.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: test fakes a Cryst primitive, vaul, or the QueryClient — render the real component and use createTestQueryClient()"
+	);
+	console.error(
+		"  rule: .claude/rules/testing.md (Verification Layers and Mock Boundaries)"
+	);
+	for (const hit of mockBoundaryHits) {
+		console.error(`  ${hit}`);
+	}
+}
+
 const SESSION_ENTRY_GLOB = "apps/web/src/**/*.{ts,tsx}";
 const SESSION_ENTRY_CALL = /authClient\s*\.\s*(?:signIn|signUp)\b/u;
 const LOGIN_CONTINUATION_IMPORT = /features\/auth\/utils\/login-continuation/u;
@@ -312,7 +401,44 @@ if (unguardedEntries.length > 0) {
 	}
 }
 
-const SEED_RESTORE_MARKER = "--file=dump.sql";
+const AUTH_CLIENT_CALL = /authClient\s*\.\s*[\w$.]+\s*\(/gu;
+const AUTH_REQUEST_WRAPPER = /runAuthRequest\s*\(\s*$/u;
+const unwrappedAuthCalls: string[] = [];
+
+for await (const scannedPath of new Glob("apps/web/src/**/*.{ts,tsx}").scan(
+	"."
+)) {
+	const path = normalizeRulePath(scannedPath);
+	if (
+		IGNORED_DIRS.test(path) ||
+		path === "apps/web/src/lib/auth-client.ts" ||
+		/__tests__|\.test\./u.test(path)
+	) {
+		continue;
+	}
+	const text = await readFile(path, "utf8");
+	for (const match of text.matchAll(AUTH_CLIENT_CALL)) {
+		if (!AUTH_REQUEST_WRAPPER.test(text.slice(0, match.index))) {
+			const line = text.slice(0, match.index).split("\n").length;
+			unwrappedAuthCalls.push(`${path}:${line}: ${match[0]}`);
+		}
+	}
+}
+
+if (unwrappedAuthCalls.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: authClient call not wrapped in runAuthRequest — error results and rejections go unhandled"
+	);
+	console.error(
+		"  rule: docs/design/web-platform.md (Auth client requests, SA2-505, SA2-536)"
+	);
+	for (const hit of unwrappedAuthCalls) {
+		console.error(`  ${hit}`);
+	}
+}
+
+const SEED_RESTORE_MARKER = "--file=seed.sql";
 const SEED_GUARD_MARKERS: { hint: string; marker: string }[] = [
 	{
 		hint: "read the live trigger DDL back out of sqlite_master",
@@ -357,6 +483,76 @@ if (unguardedSeeds.length > 0) {
 	);
 	console.error("  rule: .claude/rules/db-migrations.md");
 	for (const hit of unguardedSeeds) {
+		console.error(`  ${hit}`);
+	}
+}
+
+const D1_EXPORT_LINE = /\bd1\s+export\b.*$/gmu;
+const SCRUB_SEED_LINE = /\bscripts\/scrub-seed\.ts\b.*$/gmu;
+const REDIRECTED_TO_FILE = />\s*[^\s&|;]+\s+2>&1/u;
+const IMPORTED_FILE = /--file[= ]["']?(?<file>[^\s"';]+)/gu;
+const NON_DATA_IMPORTS = new Set([
+	"drop-triggers.sql",
+	"fk-on.sql",
+	"rearm-triggers.sql",
+]);
+
+function flagValue(line: string, flag: string): string | undefined {
+	return new RegExp(`--${flag}[= ]["']?(?<value>[^\\s"';]+)`, "u").exec(line)
+		?.groups?.value;
+}
+
+const unscrubbedSeeds: string[] = [];
+for await (const scannedPath of new Glob("workflows/*.{yml,yaml}").scan({
+	cwd: ".github",
+	dot: true,
+})) {
+	const path = normalizeRulePath(`.github/${scannedPath}`);
+	const text = await readFile(path, "utf8");
+	const exports = [...text.matchAll(D1_EXPORT_LINE)].map(([line]) => line);
+	if (exports.length === 0) {
+		continue;
+	}
+	const scrubs = [...text.matchAll(SCRUB_SEED_LINE)].map(([line]) => ({
+		input: flagValue(line, "input"),
+		output: flagValue(line, "output"),
+	}));
+	for (const line of exports) {
+		const output = flagValue(line, "output");
+		if (!REDIRECTED_TO_FILE.test(line)) {
+			unscrubbedSeeds.push(
+				`${path}: \`${line.trim()}\` — wrangler prints a download URL for the raw export; redirect its output to a file with \`> export.log 2>&1\``
+			);
+		}
+		if (output === undefined) {
+			unscrubbedSeeds.push(
+				`${path}: \`${line.trim()}\` — write the export to a file with --output=`
+			);
+		} else if (!scrubs.some((scrub) => scrub.input === output)) {
+			unscrubbedSeeds.push(
+				`${path}: export \`${output}\` is never passed to scripts/scrub-seed.ts --input=`
+			);
+		}
+	}
+	const scrubbed = new Set(scrubs.map((scrub) => scrub.output));
+	for (const match of text.matchAll(IMPORTED_FILE)) {
+		const file = match.groups?.file ?? "";
+		if (!(scrubbed.has(file) || NON_DATA_IMPORTS.has(file))) {
+			const line = text.slice(0, match.index).split("\n").length;
+			unscrubbedSeeds.push(
+				`${path}:${line}: imports \`${file}\`, which is not a scripts/scrub-seed.ts --output=`
+			);
+		}
+	}
+}
+
+if (unscrubbedSeeds.length > 0) {
+	failed = true;
+	console.error(
+		"\ncheck-rules FAIL: production D1 export logged, or imported without scripts/scrub-seed.ts"
+	);
+	console.error("  rule: .claude/rules/db-migrations.md (SA2-458)");
+	for (const hit of unscrubbedSeeds) {
 		console.error(`  ${hit}`);
 	}
 }

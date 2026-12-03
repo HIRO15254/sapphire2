@@ -130,7 +130,9 @@ describe.for(kinds)("$kind on D1", ({ kind, table }) => {
 			code: "BAD_REQUEST",
 		});
 		expect(await alice.list()).toEqual(before);
-		expect(await tags(api.bob, kind).list()).toEqual([foreign]);
+		expect((await tags(api.bob, kind).list()).map(({ id }) => id)).toEqual([
+			foreign.id,
+		]);
 	});
 
 	test.for(["create", "delete"] as const)(
@@ -177,3 +179,88 @@ describe.for(kinds)("$kind on D1", ({ kind, table }) => {
 		);
 	});
 });
+
+type UsageKind = Exclude<Kind, "handTag">;
+
+const attachers: Record<
+	UsageKind,
+	(api: ApiFixture, owner: "alice" | "bob", tagIds: string[]) => Promise<void>
+> = {
+	entryTag: async (api, owner, tagIds) => {
+		const id = `entry-${owner}-${crypto.randomUUID()}`;
+		await api.d1
+			.prepare(
+				"INSERT INTO entry (id, user_id, kind, source, status, played_on, updated_at) VALUES (?, ?, 'cash', 'manual', 'settled', '2026-09-05', 0)"
+			)
+			.bind(id, owner)
+			.run();
+		for (const tagId of tagIds) {
+			// biome-ignore lint/performance/noAwaitInLoops: Preserve the sequential database operations.
+			await api.d1
+				.prepare(
+					"INSERT INTO entry_tag_link (user_id, entry_id, tag_id) VALUES (?, ?, ?)"
+				)
+				.bind(owner, id, tagId)
+				.run();
+		}
+	},
+	playerTag: async (api, owner, tagIds) => {
+		await api[owner].player.create({ name: "Opponent", tagIds });
+	},
+	tournamentTag: async (api, owner, tagIds) => {
+		const room = requireCreatedRow(
+			await api[owner].room.create({ name: "Club" })
+		);
+		await api[owner].tournament.create({
+			name: "Daily",
+			roomId: room.id,
+			rule: {},
+			tagIds,
+		});
+	},
+};
+
+describe.for(Object.keys(attachers) as UsageKind[])(
+	"%s usageCount on D1",
+	(kind) => {
+		test("counts only the caller's links, returns 0 for an unused tag and follows link changes", async ({
+			api,
+		}) => {
+			const alice = tags(api.alice, kind);
+			const busy = requireCreatedRow(await alice.create({ name: "Busy" }));
+			const once = requireCreatedRow(await alice.create({ name: "Once" }));
+			const unused = requireCreatedRow(await alice.create({ name: "Unused" }));
+			const bobTag = requireCreatedRow(
+				await tags(api.bob, kind).create({ name: "Busy" })
+			);
+			await attachers[kind](api, "alice", [busy.id, once.id]);
+			await attachers[kind](api, "alice", [busy.id]);
+			await attachers[kind](api, "bob", [bobTag.id]);
+			await attachers[kind](api, "bob", [bobTag.id]);
+			await attachers[kind](api, "bob", [bobTag.id]);
+
+			const counts = async () =>
+				Object.fromEntries(
+					(await alice.list()).map(({ name, usageCount }) => [name, usageCount])
+				);
+			expect(await counts()).toEqual({ Busy: 2, Once: 1, Unused: 0 });
+			expect(
+				(await tags(api.bob, kind).list()).map(({ usageCount }) => usageCount)
+			).toEqual([3]);
+
+			const reordered = await alice.reorder({
+				ids: [unused.id, once.id, busy.id],
+			});
+			expect(
+				reordered.map(({ name, usageCount }) => [name, usageCount])
+			).toEqual([
+				["Unused", 0],
+				["Once", 1],
+				["Busy", 2],
+			]);
+
+			await alice.delete({ id: once.id });
+			expect(await counts()).toEqual({ Busy: 2, Unused: 0 });
+		});
+	}
+);

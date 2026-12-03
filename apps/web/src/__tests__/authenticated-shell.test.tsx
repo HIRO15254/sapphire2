@@ -1,7 +1,8 @@
+import { QueryClient } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RootComponent } from "../routes/__root";
+import { RootComponent, Route } from "../routes/__root";
 
 const mocks = vi.hoisted(() => ({
 	getSession: vi.fn(),
@@ -11,12 +12,10 @@ const mocks = vi.hoisted(() => ({
 		return err;
 	}),
 	useLocation: vi.fn(() => ({ pathname: "/settings" })),
-	useSession: { get: vi.fn() },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
 	createRootRouteWithContext: () => (options: unknown) => options,
-	HeadContent: () => <div>Head Content</div>,
 	Outlet: () => <div>Outlet Content</div>,
 	redirect: mocks.redirect,
 	useLocation: mocks.useLocation,
@@ -25,7 +24,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/lib/auth-client", () => ({
 	authClient: {
 		getSession: mocks.getSession,
-		useSession: mocks.useSession,
 	},
 }));
 
@@ -85,94 +83,94 @@ describe("RootComponent", () => {
 		expect(screen.queryByText("Mobile Nav")).not.toBeInTheDocument();
 		expect(screen.getByText("Outlet Content")).toBeInTheDocument();
 	});
-
-	it("renders the head content and toaster wrapper always", () => {
-		mocks.useLocation.mockReturnValue({ pathname: "/settings" });
-
-		render(<RootComponent />);
-
-		expect(screen.getByText("Head Content")).toBeInTheDocument();
-		expect(screen.getByText("Toaster")).toBeInTheDocument();
-	});
 });
 
 describe("Root route beforeLoad guard", () => {
+	interface GuardContext {
+		context: { queryClient: QueryClient };
+		location: { pathname: string };
+		preload: boolean;
+	}
+	const { beforeLoad } = Route as unknown as {
+		beforeLoad: (ctx: GuardContext) => Promise<unknown>;
+	};
+	let queryClient: QueryClient;
+	const navigate = (pathname: string, preload = false) =>
+		beforeLoad({ context: { queryClient }, location: { pathname }, preload });
+
 	beforeEach(() => {
 		mocks.getSession.mockReset();
-		mocks.useSession.get.mockReset();
 		mocks.redirect.mockClear();
+		queryClient = new QueryClient();
 	});
 
-	interface RouteWithBeforeLoad {
-		beforeLoad: (ctx: { location: { pathname: string } }) => Promise<unknown>;
-	}
+	it("does not check the session on /login or for a preload", async () => {
+		await navigate("/login");
+		await navigate("/settings", true);
 
-	it("does not redirect when the user is visiting /login", async () => {
-		const { Route } = await import("../routes/__root");
-		const { beforeLoad } = Route as unknown as RouteWithBeforeLoad;
-
-		await expect(
-			beforeLoad({ location: { pathname: "/login" } })
-		).resolves.toEqual({ session: null, sessionUnavailable: false });
 		expect(mocks.getSession).not.toHaveBeenCalled();
-		expect(mocks.redirect).not.toHaveBeenCalled();
 	});
 
-	it("redirects to /login when there is no authenticated session", async () => {
-		mocks.getSession.mockResolvedValue({ data: null });
-		const { Route } = await import("../routes/__root");
-		const { beforeLoad } = Route as unknown as RouteWithBeforeLoad;
+	it("redirects to /login when the server reports no session", async () => {
+		mocks.getSession.mockResolvedValue({ data: null, error: null });
 
-		await expect(
-			beforeLoad({ location: { pathname: "/settings" } })
-		).rejects.toThrow("redirect");
+		await expect(navigate("/settings")).rejects.toThrow("redirect");
 		expect(mocks.redirect).toHaveBeenCalledWith({ to: "/login" });
 	});
 
-	it("allows the request to continue and exposes the session in context", async () => {
-		const session = { data: { user: { id: "u1" } } };
-		mocks.getSession.mockResolvedValue(session);
-		const { Route } = await import("../routes/__root");
-		const { beforeLoad } = Route as unknown as RouteWithBeforeLoad;
-
-		await expect(
-			beforeLoad({ location: { pathname: "/settings" } })
-		).resolves.toEqual({ session, sessionUnavailable: false });
-		expect(mocks.getSession).toHaveBeenCalledTimes(1);
-		expect(mocks.redirect).not.toHaveBeenCalled();
-	});
-	it("continues with an unavailable session when offline verification fails", async () => {
-		mocks.getSession.mockRejectedValue(new Error("network unavailable"));
-		Object.defineProperty(window.navigator, "onLine", {
-			configurable: true,
-			value: false,
+	it("keeps a signed-in user in the app", async () => {
+		mocks.getSession.mockResolvedValue({
+			data: { user: { id: "u1" } },
+			error: null,
 		});
-		const { Route } = await import("../routes/__root");
-		const { beforeLoad } = Route as unknown as RouteWithBeforeLoad;
-		await expect(
-			beforeLoad({ location: { pathname: "/settings" } })
-		).resolves.toEqual({ session: null, sessionUnavailable: true });
+
+		await expect(navigate("/settings")).resolves.toBeUndefined();
 		expect(mocks.redirect).not.toHaveBeenCalled();
 	});
 
-	it("rethrows session errors while online", async () => {
-		mocks.getSession.mockRejectedValue(new Error("network unavailable"));
+	it("keeps the user in the app when get-session answers with a server error", async () => {
+		mocks.getSession.mockResolvedValue({
+			data: null,
+			error: { status: 500, statusText: "Internal Server Error" },
+		});
+
+		await expect(navigate("/settings")).resolves.toBeUndefined();
+		expect(mocks.redirect).not.toHaveBeenCalled();
+	});
+
+	it("keeps the user in the app when the server is unreachable while the browser reports online", async () => {
 		Object.defineProperty(window.navigator, "onLine", {
 			configurable: true,
 			value: true,
 		});
-		const { Route } = await import("../routes/__root");
-		const { beforeLoad } = Route as unknown as RouteWithBeforeLoad;
-		await expect(
-			beforeLoad({ location: { pathname: "/settings" } })
-		).rejects.toThrow("network unavailable");
+		mocks.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+
+		await expect(navigate("/settings")).resolves.toBeUndefined();
 		expect(mocks.redirect).not.toHaveBeenCalled();
 	});
 
-	it("provides an explicit route error component for transient auth failures", async () => {
-		const { Route } = await import("../routes/__root");
-		expect(
-			(Route as unknown as { errorComponent?: unknown }).errorComponent
-		).toBeDefined();
+	it("reuses a signed-in session across navigations instead of refetching it", async () => {
+		mocks.getSession.mockResolvedValue({
+			data: { user: { id: "u1" } },
+			error: null,
+		});
+
+		await navigate("/");
+		await navigate("/more");
+		await navigate("/settings");
+
+		expect(mocks.getSession).toHaveBeenCalledTimes(1);
+	});
+
+	it("checks again after a signed-out answer, so a sign-in is seen on the next navigation", async () => {
+		mocks.getSession.mockResolvedValueOnce({ data: null, error: null });
+		await expect(navigate("/")).rejects.toThrow("redirect");
+
+		mocks.getSession.mockResolvedValueOnce({
+			data: { user: { id: "u1" } },
+			error: null,
+		});
+		await expect(navigate("/")).resolves.toBeUndefined();
+		expect(mocks.getSession).toHaveBeenCalledTimes(2);
 	});
 });

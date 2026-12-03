@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAddPasskeyForm } from "@/features/settings/pages/settings-page/passkeys/use-add-passkey-form";
+import { AUTH_UNREACHABLE_MESSAGE } from "@/shared/lib/auth-request";
 
 const DEVICE_NAME = "Chrome on macOS";
 
@@ -218,12 +219,12 @@ describe("useAddPasskeyForm", () => {
 		expect(onOpenChange).not.toHaveBeenCalled();
 	});
 
-	it("treats a missing result as a failure", async () => {
-		mocks.addPasskey.mockResolvedValue(undefined);
+	it("tells the user the server could not be reached when the request fails to send", async () => {
+		mocks.addPasskey.mockRejectedValue(new TypeError("Failed to fetch"));
 		const { onSuccess, result } = renderForm();
 		await submitWithName(result, "Pixel 9");
-		expect(result.current.errorMessage).toBe("Try again.");
-		expect(mocks.toastSuccess).not.toHaveBeenCalled();
+		expect(result.current.errorMessage).toBe(AUTH_UNREACHABLE_MESSAGE);
+		expect(result.current.isSubmitting).toBe(false);
 		expect(onSuccess).not.toHaveBeenCalled();
 	});
 });

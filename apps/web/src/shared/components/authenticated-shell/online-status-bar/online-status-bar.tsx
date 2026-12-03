@@ -1,7 +1,5 @@
-import { IconRefresh, IconWifi, IconWifiOff } from "@tabler/icons-react";
-import { useOnlineStatusBar } from "./use-online-status-bar";
-
-type DisplayState = "hidden" | "offline" | "syncing" | "back-online";
+import { IconWifi, IconWifiOff } from "@tabler/icons-react";
+import { type DisplayState, useOnlineStatusBar } from "./use-online-status-bar";
 
 function getBarClassName(displayState: DisplayState): string {
 	const base =
@@ -9,38 +7,28 @@ function getBarClassName(displayState: DisplayState): string {
 	if (displayState === "offline") {
 		return `${base} bg-warning-soft text-warning-text`;
 	}
-	if (displayState === "syncing") {
-		return `${base} bg-primary-soft text-primary-text`;
-	}
 	return `${base} bg-success-soft text-success-text`;
 }
 
 export function OnlineStatusBar() {
 	const { displayState } = useOnlineStatusBar();
 
-	if (displayState === "hidden") {
-		return null;
-	}
-
 	return (
-		<div className={getBarClassName(displayState)}>
-			{displayState === "offline" && (
-				<>
-					<IconWifiOff size={14} />
-					<span>Offline — changes will sync when back online</span>
-				</>
-			)}
-			{displayState === "syncing" && (
-				<>
-					<IconRefresh className="animate-spin" size={14} />
-					<span>Syncing...</span>
-				</>
-			)}
-			{displayState === "back-online" && (
-				<>
-					<IconWifi size={14} />
-					<span>Back online</span>
-				</>
+		<div role="status">
+			{displayState === "hidden" ? null : (
+				<div className={getBarClassName(displayState)}>
+					{displayState === "offline" ? (
+						<>
+							<IconWifiOff aria-hidden size={14} />
+							<span>Offline — showing saved data</span>
+						</>
+					) : (
+						<>
+							<IconWifi aria-hidden size={14} />
+							<span>Back online</span>
+						</>
+					)}
+				</div>
 			)}
 		</div>
 	);

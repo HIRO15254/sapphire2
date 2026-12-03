@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { pendingAuthorizeUrl } from "@/features/auth/utils/login-continuation";
 import { authClient } from "@/lib/auth-client";
+import { runAuthRequest } from "@/shared/lib/auth-request";
+import { isPreviewAutoLoginPaused } from "@/shared/lib/preview-auto-login";
 
 const RESUMED_AUTHORIZE_KEY = "preview-auto-login-resumed";
 
@@ -27,7 +29,7 @@ export function usePreviewAutoLogin(): void {
 		if (attempted.current) {
 			return;
 		}
-		if (env.VITE_PREVIEW_AUTO_LOGIN !== "true") {
+		if (env.VITE_PREVIEW_AUTO_LOGIN !== "true" || isPreviewAutoLoginPaused()) {
 			return;
 		}
 
@@ -39,10 +41,14 @@ export function usePreviewAutoLogin(): void {
 
 		attempted.current = true;
 
-		authClient.signIn
-			.email({ email, password })
-			.then((result) => {
-				if (!result.data) {
+		runAuthRequest(authClient.signIn.email({ email, password })).then(
+			(outcome) => {
+				if (outcome.kind === "unreachable") {
+					console.error("Preview auto-login failed", outcome.cause);
+					return;
+				}
+				if (outcome.kind === "error") {
+					console.error("Preview auto-login failed", outcome.error);
 					return;
 				}
 				const authorizeUrl = pendingAuthorizeUrl();
@@ -51,9 +57,7 @@ export function usePreviewAutoLogin(): void {
 					return;
 				}
 				navigate({ to: "/" });
-			})
-			.catch((error) => {
-				console.error("Preview auto-login failed", error);
-			});
+			}
+		);
 	}, [navigate]);
 }

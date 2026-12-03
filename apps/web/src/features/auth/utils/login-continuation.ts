@@ -43,8 +43,8 @@ export function socialErrorCallbackUrl(provider: SocialProvider): string {
 	return loginUrl(params);
 }
 
-export function socialSignInErrorMessage(search: string): string | null {
-	const params = new URLSearchParams(search);
+export function socialSignInErrorMessage(): string | null {
+	const params = new URLSearchParams(window.location.search);
 	const provider = params.get(SOCIAL_ERROR_PARAM);
 	if (!(provider === "google" || provider === "discord")) {
 		return null;
@@ -54,4 +54,16 @@ export function socialSignInErrorMessage(search: string): string | null {
 		return `This email is already registered. Sign in the way you did before, then link ${label} in Settings.`;
 	}
 	return `Couldn't sign in with ${label}. Try again.`;
+}
+
+export function clearSocialSignInError(): void {
+	if (!new URLSearchParams(window.location.search).has(SOCIAL_ERROR_PARAM)) {
+		return;
+	}
+	const query = searchWithoutSocialError().toString();
+	window.history.replaceState(
+		window.history.state,
+		"",
+		`${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+	);
 }
