@@ -1,6 +1,6 @@
 import { IconArrowBackUp, IconLoader2, IconTrash } from "@tabler/icons-react";
 import { type UseMutationOptions, useMutation } from "@tanstack/react-query";
-import { createElement, type ReactNode } from "react";
+import { createElement, type ReactNode, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/shared/components/ui/button";
 import { Toast, type ToastVariant } from "@/shared/components/ui/sonner";
@@ -62,7 +62,7 @@ function showFeedback(
 	});
 }
 
-type UndoOptions<TData, TVariables, TContext> =
+type UndoOptions<TData, TVariables, TContext> = { failureTitle?: string } & (
 	| { destructive: true; message: string }
 	| {
 			destructive?: false;
@@ -72,13 +72,21 @@ type UndoOptions<TData, TVariables, TContext> =
 				data: TData,
 				context: TContext | undefined
 			) => Promise<unknown>;
-	  };
+	  }
+);
 
 export function useUndoableMutation<TData, TError, TVariables, TContext>(
 	options: UseMutationOptions<TData, TError, TVariables, TContext>,
 	feedback: UndoOptions<TData, TVariables, TContext>
 ) {
-	const failure = feedback.destructive ? DELETE_FAILED : SAVE_FAILED;
+	const defaultFailure = feedback.destructive ? DELETE_FAILED : SAVE_FAILED;
+	const failure = feedback.failureTitle
+		? { ...defaultFailure, title: feedback.failureTitle }
+		: defaultFailure;
+	const withdrawLiveOffer = useRef<(() => void) | null>(null);
+	const undoMutation = useMutation({
+		mutationFn: (inverse: () => Promise<unknown>) => inverse(),
+	});
 	const mutation = useMutation<
 		TData,
 		TError,
@@ -102,6 +110,7 @@ export function useUndoableMutation<TData, TError, TVariables, TContext>(
 			);
 		},
 		onMutate: async (variables, mutationContext) => {
+			withdrawLiveOffer.current?.();
 			const id = showFeedback(undefined, SAVING, Number.POSITIVE_INFINITY);
 			try {
 				const original = await options.onMutate?.(variables, mutationContext);
@@ -142,20 +151,26 @@ export function useUndoableMutation<TData, TError, TVariables, TContext>(
 				);
 				return;
 			}
-			let undoAvailable = true;
-			const expiryTimer = setTimeout(() => {
-				undoAvailable = false;
+			const { inverse } = feedback;
+			const closeOffer = () => {
+				clearTimeout(expiryTimer);
+				if (withdrawLiveOffer.current === withdraw) {
+					withdrawLiveOffer.current = null;
+				}
+			};
+			const withdraw = () => {
+				closeOffer();
 				toast.dismiss(context.id);
-			}, UNDO_WINDOW_MS);
+			};
+			const expiryTimer = setTimeout(withdraw, UNDO_WINDOW_MS);
 			const onUndo = () => {
-				if (!undoAvailable) {
+				if (withdrawLiveOffer.current !== withdraw) {
 					return;
 				}
-				undoAvailable = false;
-				clearTimeout(expiryTimer);
+				closeOffer();
 				showFeedback(context.id, SAVING, Number.POSITIVE_INFINITY);
-				Promise.resolve()
-					.then(() => feedback.inverse(variables, data, context.original))
+				undoMutation
+					.mutateAsync(() => inverse(variables, data, context.original))
 					.then(
 						() =>
 							showFeedback(
@@ -169,7 +184,11 @@ export function useUndoableMutation<TData, TError, TVariables, TContext>(
 								},
 								FEEDBACK_DURATION_MS
 							),
-						(error: unknown) =>
+						(error: unknown) => {
+							if (isConcurrentChange(error)) {
+								toast.dismiss(context.id);
+								return;
+							}
 							showFeedback(
 								context.id,
 								{
@@ -181,9 +200,11 @@ export function useUndoableMutation<TData, TError, TVariables, TContext>(
 									variant: "warning",
 								},
 								FEEDBACK_DURATION_MS
-							)
+							);
+						}
 					);
 			};
+			withdrawLiveOffer.current = withdraw;
 			showFeedback(
 				context.id,
 				{ onUndo, title: feedback.message, variant: "success" },
@@ -193,7 +214,7 @@ export function useUndoableMutation<TData, TError, TVariables, TContext>(
 	});
 	return {
 		error: mutation.error,
-		isPending: mutation.isPending,
+		isPending: mutation.isPending || undoMutation.isPending,
 		mutateAsync: mutation.mutateAsync,
 	};
 }

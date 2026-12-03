@@ -280,7 +280,6 @@ export function Passkeys() {
 				confirmLabel="Add"
 				formId={ADD_PASSKEY_FORM_ID}
 				isLoading={isAddSubmitting}
-				isSaveDisabled={isAddSubmitting}
 				onOpenChange={onAddSheetOpenChange}
 				open={isAddOpen}
 				title="Add passkey"
@@ -297,7 +296,6 @@ export function Passkeys() {
 			<FormSheet
 				formId={RENAME_PASSKEY_FORM_ID}
 				isLoading={isRenamePending}
-				isSaveDisabled={isRenamePending}
 				onOpenChange={onRenameOpenChange}
 				open={renameTarget !== null}
 				title="Rename passkey"

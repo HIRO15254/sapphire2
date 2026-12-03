@@ -15,7 +15,6 @@ vi.mock("@tanstack/react-router", () => ({
 			options,
 		}),
 	createRootRouteWithContext: () => (options: unknown) => options,
-	HeadContent: () => null,
 	Outlet: () => null,
 	redirect: mocks.redirect,
 	useLocation: () => ({ pathname: "/" }),

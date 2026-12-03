@@ -25,7 +25,8 @@ The persisted cache is keyed only by procedure name, **not per-user**. Two-part 
 
 ## Routing shell and MCP OAuth login continuation
 
-- **Authenticated navigation**: Home, Sessions, Stats, Assets and More form the bottom tabs; More is current for its Library (Rooms, Games, Players, Tags) and App (Settings) destinations. The app is mobile only: from `md` (768px) the authenticated shell shows a "Use on your phone" blocker instead of the app. Unimplemented destinations remain links and resolve to the router's not-found fallback.
+- **Authenticated navigation**: Home, Sessions, Stats, Assets and More form the bottom tabs; More is current for its Library (Rooms, Games, Players, Tags) and App (Settings) destinations. The app is mobile only: a viewport at least 768px wide and 500px tall shows the authenticated shell's "Use on your phone" blocker instead of the app. The height condition keeps landscape phones (about 780–930px wide but under 450px tall) in the app; without it, rotating a phone replaced the app with the blocker and unmounted the open page (SA2-545). The blocker shows the signed-in email and a Sign out button, because `/login` sits outside the shell and a desktop browser that signed in (often through MCP OAuth) has no other way to end the session. Unimplemented destinations remain links and resolve to the router's not-found fallback.
+- **Desktop detection**: [`useIsDesktop`](../../apps/web/src/shared/hooks/use-is-desktop.ts) owns the query, and [`useMediaQuery`](../../apps/web/src/shared/hooks/use-media-query.ts) reads `matchMedia` through `useSyncExternalStore`, so the first render already has the real value. The earlier effect-based hook returned `false` for one commit, which mounted the mobile tree on desktop and let the update-notes sheet mark the latest release viewed behind the blocker. `check:rules` rejects `matchMedia(` outside `use-media-query.ts` and a `(min-width:` query outside `use-is-desktop.ts`.
 - **Route table**: `/`, `/more`, `/settings`, and `/login` exist. Unimplemented destinations resolve to the router's not-found fallback, including the Home live action at `/live/new`. Routes are split automatically at build time.
 - **Back navigation** returns to the previous router history entry, preserving its search parameters; a cold entry navigates to its supplied fallback.
 
@@ -35,6 +36,8 @@ The persisted cache is keyed only by procedure name, **not per-user**. Two-part 
 ## PWA manifest
 
 `start_url` **must reference a route that actually exists in the generated route tree** (`src/routeTree.gen.ts`); `"/"` is the always-reachable entry point. A regression guard derives the real routes from `routeTree.gen.ts` (see [`testing-and-tooling.md`](testing-and-tooling.md)).
+
+`background_color` matches `theme_color` (the dark default theme) so an installed app does not flash a white splash. The description lives in the manifest and in `index.html`, the only document head; the root route declares no `head()`. Both font families are runtime-cached by the service worker (Workbox does not precache `woff2`), so IDs and figures keep JetBrains Mono offline.
 
 ## Environment access (lazy `env` proxy)
 
@@ -58,16 +61,22 @@ Default changes are guarded atomically against a target deleted after authorizat
 
 ## Mutation feedback, Undo and load failures
 
-The shared `useUndoableMutation` hook preserves the caller's optimistic callbacks and uses one toast for the write and its outcome. A successful reversible write offers Undo for six seconds; Undo sends the caller's compensating request using the original variables, result and optimistic rollback context. It never offers redo. Hard deletes and an entry update that removes a Day use destructive feedback without Undo. The inverse table and conflict semantics are in [the API contract](api.md#undo); last-writer-wins is not optimistic concurrency control.
+The shared `useUndoableMutation` hook preserves the caller's optimistic callbacks and uses one toast for the write and its outcome. A successful reversible write offers Undo for six seconds; Undo sends the caller's compensating request using the original variables, result and optimistic rollback context. It never offers redo. Hard deletes and an entry update that removes a Day use destructive feedback without Undo. `failureTitle` replaces the generic failure title when the action has a better name (MCP clients show "Couldn't disconnect"). The inverse table and conflict semantics are in [the API contract](api.md#undo); last-writer-wins is not optimistic concurrency control.
+
+- **One live Undo offer per hook instance.** Starting the next write withdraws the previous offer and closes its toast. The documented inverses are only correct against the latest write (a second favorite toggle, previous values, `hand.undoLast`), so undoing an older write silently reverted the newer one (SA2-663).
+- **The inverse is a tracked mutation.** It runs through a second `useMutation`, so the global concurrent-change handler sees it and the hook's `isPending` stays true until it settles; a form cannot send a new save while Undo is running. The hook does not know which queries the inverse changes: the caller's inverse refreshes them itself (for example by awaiting `invalidateTargets` on the same targets as the forward write's `onSettled`).
 
 Forms should await mutations before closing or resetting so a rejected write retains input for retry. Query failures should render inline rather than by a global cache toast: `FORBIDDEN` and `NOT_FOUND` map to the not-found state, and other failures to the retryable state. A loading query must not show an empty or not-found state.
 
+An async result is applied only to the target it started on. A handler captures its target before awaiting and clears UI state with a functional update that checks the target still matches; a sheet ignores results that arrive after it was closed (SA2-663: a finished rename closed the rename sheet of another passkey, and a canceled passkey ceremony left an error in the next sheet).
+
 ## Form sheets and the external-submit `form=` contract
 
-The bottom-sheet design contract and the `form={formId}` external-submit mechanics are owned by [`.claude/rules/web-theme.md`](../../.claude/rules/web-theme.md) and [`.claude/rules/web-ui.md`](../../.claude/rules/web-ui.md). Two traps beyond the rules:
+The bottom-sheet design contract and the `form={formId}` external-submit mechanics are owned by [`.claude/rules/web-theme.md`](../../.claude/rules/web-theme.md) and [`.claude/rules/web-ui.md`](../../.claude/rules/web-ui.md). Three traps beyond the rules:
 
 - **Form-id collision**: submission resolves by document-wide id, so two forms that can coexist (or are both submitted via an external `form=` button) must never share an id — a copy-pasted constant silently submits the wrong form. Mint a distinct id per new `FormSheet` body.
 - **`FormSheet` × Radix Tabs**: Radix unmounts inactive tab panels, so a `<form id={formId}>` inside one needs `forceMount` (re-hidden via `data-[state=inactive]:hidden`) or the external Save button resolves nothing and saving **silently fails**. The tabs are controlled so an invalid submit can pull the user back to the tab showing the validation errors.
+- **Pending state is required**: TanStack Form does not block re-entry — `handleSubmit` only refuses a submission while `canSubmit` is false after the first attempt — so a second tap on Save runs validation and `onSubmit` again. `FormSheet` therefore takes `isLoading` as a required prop (`false` for a form without async work), and the form's `onSubmit` awaits the request so `isSubmitting` covers it. `isSaveDisabled` is only for guards other than pending (SA2-523, SA2-524).
 
 ## Shared UI primitives: traps and contracts
 

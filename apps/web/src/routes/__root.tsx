@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import {
 	createRootRouteWithContext,
-	HeadContent,
 	Outlet,
 	redirect,
 	useLocation,
@@ -44,23 +43,6 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 	},
 	component: RootComponent,
 	errorComponent: RouterErrorFallback,
-	head: () => ({
-		links: [
-			{
-				href: "/favicon.ico",
-				rel: "icon",
-			},
-		],
-		meta: [
-			{
-				title: "sapphire2",
-			},
-			{
-				content: "sapphire2 is a web application",
-				name: "description",
-			},
-		],
-	}),
 });
 
 export function RootComponent() {
@@ -68,23 +50,20 @@ export function RootComponent() {
 	const { pathname } = useLocation();
 
 	return (
-		<>
-			<HeadContent />
-			<ThemeProvider
-				attribute="class"
-				defaultTheme="dark"
-				disableTransitionOnChange
-				storageKey="vite-ui-theme"
-			>
-				{pathname === "/login" ? (
+		<ThemeProvider
+			attribute="class"
+			defaultTheme="dark"
+			disableTransitionOnChange
+			storageKey="vite-ui-theme"
+		>
+			{pathname === "/login" ? (
+				<Outlet />
+			) : (
+				<AuthenticatedShell>
 					<Outlet />
-				) : (
-					<AuthenticatedShell>
-						<Outlet />
-					</AuthenticatedShell>
-				)}
-				<Toaster />
-			</ThemeProvider>
-		</>
+				</AuthenticatedShell>
+			)}
+			<Toaster />
+		</ThemeProvider>
 	);
 }

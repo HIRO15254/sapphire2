@@ -15,7 +15,7 @@ const buildTagNameFormSchema = (label: string) =>
 interface UseTagNameFormOptions {
 	defaultName?: string;
 	label?: string;
-	onSubmit: (name: string) => void;
+	onSubmit: (name: string) => void | Promise<void>;
 }
 
 export function useTagNameForm({
@@ -27,8 +27,8 @@ export function useTagNameForm({
 		defaultValues: {
 			name: defaultName ?? "",
 		},
-		onSubmit: ({ value }) => {
-			onSubmit(value.name.trim());
+		onSubmit: async ({ value }) => {
+			await onSubmit(value.name.trim());
 		},
 		validators: {
 			onSubmit: buildTagNameFormSchema(label),

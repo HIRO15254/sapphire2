@@ -12,7 +12,7 @@ const inputVariants = cva(
 		variants: {
 			size: {
 				default: "h-[var(--control-md)] rounded-md text-sm",
-				xl: "h-[var(--m-control)] rounded-lg text-[length:var(--m-text-body)]",
+				xl: "h-[var(--m-control)] rounded-lg text-[16px]",
 			},
 		},
 	}
