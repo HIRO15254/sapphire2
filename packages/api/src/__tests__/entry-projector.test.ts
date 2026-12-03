@@ -443,23 +443,36 @@ describe("projectEntry: session_end (cash)", () => {
 		expect(projection.detail).toEqual({ evDiff: 0, kind: "cash" });
 	});
 
-	it("reads the end stack from cash_out payments", () => {
-		const projection = projectEntry(
-			[
-				ev("session_start", 0, {
-					payments: [{ assetId: "jpy", quantity: 30_000, role: "buy_in" }],
-				}),
-				ev("session_end", 180, {
-					payments: [{ assetId: "jpy", quantity: 45_000, role: "cash_out" }],
-				}),
-			],
-			cash
-		);
-		expect(onlySession(projection)).toMatchObject({
-			endStack: 45_000,
-			endState: "cashed_out",
-		});
-		expect(projection.status).toBe("settled");
+	it("sums one asset's cash-outs as the end stack and leaves it unknown when they span assets", () => {
+		const endWith = (payments: Record<string, unknown>[]) =>
+			onlySession(
+				projectEntry(
+					[
+						ev("session_start", 0, {
+							payments: [{ assetId: "jpy", quantity: 30_000, role: "buy_in" }],
+						}),
+						ev("session_end", 180, { payments }),
+					],
+					cash
+				)
+			)?.endStack;
+		expect(
+			endWith([
+				{ assetId: "jpy", quantity: 40_000, role: "cash_out" },
+				{
+					assetId: "jpy",
+					effect: "virtual",
+					quantity: 5000,
+					role: "cash_out",
+				},
+			])
+		).toBe(45_000);
+		expect(
+			endWith([
+				{ assetId: "jpy", quantity: 45_000, role: "cash_out" },
+				{ assetId: "ticket", quantity: 1, role: "cash_out" },
+			])
+		).toBeNull();
 	});
 });
 

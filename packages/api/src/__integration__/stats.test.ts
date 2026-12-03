@@ -769,7 +769,10 @@ describe("stats on D1", () => {
 			byStakes.groups.map(({ key, entryCount }) => ({ entryCount, key }))
 		).toEqual(
 			expect.arrayContaining([
-				{ entryCount: 1, key: `${rule.stakes[0]?.gameGroupId}:1/2///` },
+				{
+					entryCount: 1,
+					key: `${rule.stakes[0]?.gameGroupId}:1/2///:${asset.id}`,
+				},
 				{ entryCount: 2, key: "tournament" },
 			])
 		);

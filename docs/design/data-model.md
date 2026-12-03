@@ -222,7 +222,7 @@ API output has `lines[]`, per-asset/effect `totals[]` (roleTotals, buyIn, cashOu
 
 ### 12.2 Conversion and rounding
 
-Choose the latest effective_from <= line.occurred_at for each pair. Try direct a→B, then inverse B→a. Only for an item, allow a→c→B for a currency c (second hop can be inverse). Candidate intermediates sort by newest first-hop effective_from then currency id; use the first convertible path. No arbitrary multi-hop graph search. A line earlier than the first rate is unconvertible; effective_from=0 handles fixed historical rates.
+Choose the latest effective_from <= line.occurred_at for each pair across both stored orientations: a rate stored as a→B is used directly and one stored as B→a is inverted, and on equal effective_from the direct one wins. A correction entered in the other orientation therefore replaces an older rate. Only for an item, allow a→c→B for a currency c; each hop reads both orientations the same way. Candidate intermediates sort by newest first-hop effective_from then currency id; use the first convertible path. No arbitrary multi-hop graph search. A line earlier than the first rate is unconvertible; effective_from=0 handles fixed historical rates.
 
 An unconvertible entry is excluded from that valuation, with excludedEntryCount and missingRates; never silently substitute zero. Real and virtual exclusion are independent: an item with no rate does not invalidate real currency totals. missingRates deduplicates asset ids and includes the oldest unconvertible occurred_at. Group quantity by entry, asset and rate path; sum and round only once per group with BigInt rational arithmetic, half away from zero. P/L, BI and CO each round their own groups, so rounded PL can differ from rounded CO−BI. Updating a historical rate intentionally changes past valuation; quantities never change.
 
@@ -230,7 +230,7 @@ An unconvertible entry is excluded from that valuation, with excludedEntryCount 
 
 `hours(e) = Σp (ended_at − started_at − 60*break_minutes)/3600`, evaluated **per play_session**, including every day with both endpoints. Do not use the first day's endpoints with all days' breaks. Time between held/bagged days is outside play. Hourly PL uses only entries with usable time; hands/hour uses only play_sessions with at least one hand and usable time. Negative durations are invalid input, not values clamped into a statistic.
 
-Cash BB = blind2 only when the rule's cash lineup has exactly one group and the blind is positive. Normalize real P/L in the table's asset, not a converted base currency. bb/100 = `100 * Σ(PL/BB) / Σhands`, over cash entries with known BB and hands. Hands count rows of every detail level. Missing table asset or BB is reported, not guessed.
+Cash-table money that is not a ledger line — blinds, antes, buy-in limits, pots, stacks and ev_diff — is an integer in the smallest unit of the table's asset, exactly like a payment quantity: with a 2-decimal USD asset, a $1/$2 table stores blind1 100 and blind2 200. No decimals correction is applied anywhere. Cash BB = blind2 only when the rule's cash lineup has exactly one group and the blind is positive. Normalize real P/L in the table's asset, not a converted base currency. bb/100 = `100 * Σ(PL/BB) / Σhands`, over cash entries with known BB and hands. Hands count rows of every detail level. Missing table asset or BB is reported, not guessed.
 
 Tournament normalization uses the first buy-in and its paired fee, not later re-entries or add-ons. [Statistics](statistics.md) owns fee pairing, currency conversion and the separate ROI denominator.
 
@@ -259,7 +259,7 @@ Append order is allocated inside INSERT, not from a previously loaded MAX; uniqu
 | session_start | first start; active; clock fields | payments; entry open |
 | pause/resume | paused/active; per-day break recomputed | none |
 | day_end | ended, bagged/held, end_stack required | entry stays open |
-| session_end cash | ended, cashed_out; end_stack=sum cash_out payments | settled; receipt payments |
+| session_end cash | ended, cashed_out; end_stack=sum of cash_out payments when they are all in one asset, NULL when they span assets | settled; receipt payments |
 | session_end tournament | ended, finished if placement=1 else busted | highest-day final placement/total/before_deadline; receipts; settled |
 | reentry | no implicit reopening of an ended day | reentry/fee lines on an active day; next-day payments instead belong to session_start |
 | purchase_chips | no time state change | payment lines with price_id |

@@ -143,6 +143,57 @@ describe("valueEntries: conversion paths", () => {
 	});
 });
 
+describe("valueEntries: rate orientation", () => {
+	const usdLine = line("e", "usd", 10, { second: 200 });
+	it.each([
+		{
+			expected: 1600,
+			name: "a newer inverse rate replaces an older direct one",
+			rates: [
+				rate("usd-jpy", "usd", "jpy", 150, 1, new Date(0)),
+				rate("jpy-usd", "jpy", "usd", 1, 160, at(100)),
+			],
+		},
+		{
+			expected: 1500,
+			name: "a newer direct rate replaces an older inverse one",
+			rates: [
+				rate("jpy-usd", "jpy", "usd", 1, 160, new Date(0)),
+				rate("usd-jpy", "usd", "jpy", 150, 1, at(100)),
+			],
+		},
+		{
+			expected: 1500,
+			name: "the direct rate wins when both orientations take effect together",
+			rates: [
+				rate("jpy-usd", "jpy", "usd", 1, 160, at(100)),
+				rate("usd-jpy", "usd", "jpy", 150, 1, at(100)),
+			],
+		},
+	])("$name", ({ expected, rates }) => {
+		const result = valueEntries({
+			assets,
+			baseAssetId: "jpy",
+			lines: [usdLine],
+			rates,
+		});
+		expect(result.entries.get("e")?.real?.profitLoss).toBe(expected);
+	});
+
+	it("chains an item whose rate is stored from the currency to the item", () => {
+		const result = valueEntries({
+			assets,
+			baseAssetId: "jpy",
+			lines: [line("e", "main-ticket", 1)],
+			rates: [
+				rate("usd-ticket", "usd", "main-ticket", 1, 200, new Date(0)),
+				rate("jpy-usd", "jpy", "usd", 1, 150, new Date(0)),
+			],
+		});
+		expect(result.entries.get("e")?.virtual?.cashOut).toBe(30_000);
+	});
+});
+
 describe("valueEntries: missing rates", () => {
 	it("excludes an entry with an unconvertible line instead of counting it as 0", () => {
 		const result = valueEntries({
