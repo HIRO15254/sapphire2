@@ -21,6 +21,11 @@ type TagTable = SQLiteTable & {
 	userId: SQLiteColumn;
 };
 
+type TagLinkTable = SQLiteTable & {
+	tagId: SQLiteColumn;
+	userId: SQLiteColumn;
+};
+
 type Database = Parameters<typeof runBatch>[0];
 
 export interface Tag {
@@ -80,12 +85,13 @@ export function createTagRouter<
 >(config: {
 	createInputSchema: TCreate;
 	extraColumns?: (keyof TagWriteInput)[];
+	link: TagLinkTable;
 	nameIndex: string;
 	selection: Record<keyof TTag, SQLiteColumn>;
 	table: TagTable;
 	updateInputSchema: TUpdate;
 }) {
-	const { selection, table } = config;
+	const { link, selection, table } = config;
 	const columns = getTableColumns(table);
 	const extraValues = (input: TagWriteInput) =>
 		(config.extraColumns ?? []).flatMap((key) => {
@@ -104,10 +110,17 @@ export function createTagRouter<
 	};
 	const listTags = async (db: Database, userId: string) =>
 		(await db
-			.select(selection)
+			.select({ ...selection, usageCount: count(link.tagId) })
 			.from(table)
+			.leftJoin(
+				link,
+				and(eq(link.tagId, table.id), eq(link.userId, table.userId))
+			)
 			.where(eq(table.userId, userId))
-			.orderBy(asc(table.sortOrder), asc(table.id))) as TTag[];
+			.groupBy(table.id)
+			.orderBy(asc(table.sortOrder), asc(table.id))) as (TTag & {
+			usageCount: number;
+		})[];
 
 	return router({
 		create: protectedProcedure
