@@ -19,6 +19,7 @@ import { Route as AssetsAssetIdRouteImport } from './routes/assets/$assetId'
 import { Route as AssetsArchivedRouteImport } from './routes/assets/archived'
 import { Route as AssetsCategoriesRouteImport } from './routes/assets/categories'
 import { Route as LiveEntryIdRouteImport } from './routes/live/$entryId'
+import { Route as LiveNewRouteImport } from './routes/live/new'
 import { Route as AssetsRatesBaseAssetIdQuoteAssetIdRouteImport } from './routes/assets/rates/$baseAssetId/$quoteAssetId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -71,6 +72,11 @@ const LiveEntryIdRoute = LiveEntryIdRouteImport.update({
   path: '/live/$entryId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LiveNewRoute = LiveNewRouteImport.update({
+  id: '/live/new',
+  path: '/live/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AssetsRatesBaseAssetIdQuoteAssetIdRoute =
   AssetsRatesBaseAssetIdQuoteAssetIdRouteImport.update({
     id: '/assets/rates/$baseAssetId/$quoteAssetId',
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets/categories': typeof AssetsCategoriesRoute
   '/live/$entryId': typeof LiveEntryIdRoute
+  '/live/new': typeof LiveNewRoute
   '/assets/': typeof AssetsIndexRoute
   '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets/categories': typeof AssetsCategoriesRoute
   '/live/$entryId': typeof LiveEntryIdRoute
+  '/live/new': typeof LiveNewRoute
   '/assets': typeof AssetsIndexRoute
   '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/assets/archived': typeof AssetsArchivedRoute
   '/assets/categories': typeof AssetsCategoriesRoute
   '/live/$entryId': typeof LiveEntryIdRoute
+  '/live/new': typeof LiveNewRoute
   '/assets/': typeof AssetsIndexRoute
   '/assets/rates/$baseAssetId/$quoteAssetId': typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/assets/archived'
     | '/assets/categories'
     | '/live/$entryId'
+    | '/live/new'
     | '/assets/'
     | '/assets/rates/$baseAssetId/$quoteAssetId'
   fileRoutesByTo: FileRoutesByTo
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/assets/archived'
     | '/assets/categories'
     | '/live/$entryId'
+    | '/live/new'
     | '/assets'
     | '/assets/rates/$baseAssetId/$quoteAssetId'
   id:
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/assets/archived'
     | '/assets/categories'
     | '/live/$entryId'
+    | '/live/new'
     | '/assets/'
     | '/assets/rates/$baseAssetId/$quoteAssetId'
   fileRoutesById: FileRoutesById
@@ -170,6 +182,7 @@ export interface RootRouteChildren {
   AssetsArchivedRoute: typeof AssetsArchivedRoute
   AssetsCategoriesRoute: typeof AssetsCategoriesRoute
   LiveEntryIdRoute: typeof LiveEntryIdRoute
+  LiveNewRoute: typeof LiveNewRoute
   AssetsIndexRoute: typeof AssetsIndexRoute
   AssetsRatesBaseAssetIdQuoteAssetIdRoute: typeof AssetsRatesBaseAssetIdQuoteAssetIdRoute
 }
@@ -246,6 +259,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LiveEntryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/live/new': {
+      id: '/live/new'
+      path: '/live/new'
+      fullPath: '/live/new'
+      preLoaderRoute: typeof LiveNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/assets/rates/$baseAssetId/$quoteAssetId': {
       id: '/assets/rates/$baseAssetId/$quoteAssetId'
       path: '/assets/rates/$baseAssetId/$quoteAssetId'
@@ -266,6 +286,7 @@ const rootRouteChildren: RootRouteChildren = {
   AssetsArchivedRoute: AssetsArchivedRoute,
   AssetsCategoriesRoute: AssetsCategoriesRoute,
   LiveEntryIdRoute: LiveEntryIdRoute,
+  LiveNewRoute: LiveNewRoute,
   AssetsIndexRoute: AssetsIndexRoute,
   AssetsRatesBaseAssetIdQuoteAssetIdRoute:
     AssetsRatesBaseAssetIdQuoteAssetIdRoute,
