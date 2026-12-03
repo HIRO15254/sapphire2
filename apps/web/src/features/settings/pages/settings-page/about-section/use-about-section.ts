@@ -1,12 +1,16 @@
 import { useUpdateNotesSheet } from "@/features/update-notes/components/update-notes-sheet";
-import { LATEST_VERSION } from "@/features/update-notes/constants";
+import {
+	LATEST_VERSION,
+	UPDATE_NOTES,
+} from "@/features/update-notes/constants";
 
 export function useAboutSection() {
-	const { open, viewedVersions } = useUpdateNotesSheet();
+	const { isViewedListLoaded, open, viewedVersions } = useUpdateNotesSheet();
 
 	return {
 		hasUnviewedNotes:
-			LATEST_VERSION !== null && !viewedVersions.has(LATEST_VERSION),
+			isViewedListLoaded &&
+			UPDATE_NOTES.some((note) => !viewedVersions.has(note.version)),
 		onViewUpdateNotes: open,
 		version: LATEST_VERSION,
 	};

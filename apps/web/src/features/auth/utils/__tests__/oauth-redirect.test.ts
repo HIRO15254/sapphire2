@@ -3,7 +3,7 @@ import { resolveMcpAuthorizeRedirect } from "../oauth-redirect";
 
 const SERVER = "http://localhost:8787";
 
-const OAUTH_SEARCH = {
+const OAUTH_SEARCH = `?${new URLSearchParams({
 	client_id: "client-1",
 	code_challenge: "challenge",
 	code_challenge_method: "S256",
@@ -11,19 +11,18 @@ const OAUTH_SEARCH = {
 	response_type: "code",
 	scope: "openid profile",
 	state: "abc123",
-};
+})}`;
 
 describe("resolveMcpAuthorizeRedirect", () => {
 	it("returns null when no OAuth authorize query is present", () => {
-		expect(resolveMcpAuthorizeRedirect(SERVER, {})).toBeNull();
 		expect(resolveMcpAuthorizeRedirect(SERVER, "")).toBeNull();
 		expect(resolveMcpAuthorizeRedirect(SERVER, "?foo=bar")).toBeNull();
 	});
 
 	it("requires both client_id and response_type", () => {
-		expect(resolveMcpAuthorizeRedirect(SERVER, { client_id: "c1" })).toBeNull();
+		expect(resolveMcpAuthorizeRedirect(SERVER, "?client_id=c1")).toBeNull();
 		expect(
-			resolveMcpAuthorizeRedirect(SERVER, { response_type: "code" })
+			resolveMcpAuthorizeRedirect(SERVER, "?response_type=code")
 		).toBeNull();
 	});
 
@@ -51,38 +50,29 @@ describe("resolveMcpAuthorizeRedirect", () => {
 	});
 
 	it("drops unknown parameters instead of forwarding them", () => {
-		const url = resolveMcpAuthorizeRedirect(SERVER, {
-			...OAUTH_SEARCH,
-			evil: "https://evil.example",
-			redirect: "https://evil.example",
-		});
+		const url = resolveMcpAuthorizeRedirect(
+			SERVER,
+			`${OAUTH_SEARCH}&evil=https%3A%2F%2Fevil.example&redirect=https%3A%2F%2Fevil.example`
+		);
 		const params = new URL(url ?? "").searchParams;
 		expect(params.get("evil")).toBeNull();
 		expect(params.get("redirect")).toBeNull();
 	});
 
-	it("ignores non-string parameter values", () => {
-		expect(
-			resolveMcpAuthorizeRedirect(SERVER, {
-				client_id: 42,
-				response_type: "code",
-			})
-		).toBeNull();
-		const url = resolveMcpAuthorizeRedirect(SERVER, {
-			...OAUTH_SEARCH,
-			state: ["a", "b"],
-		});
-		expect(new URL(url ?? "").searchParams.get("state")).toBeNull();
-	});
-
-	it("accepts a raw location.search string", () => {
+	it("keeps values the router would coerce and every repeated resource, but not max_age", () => {
 		const url = resolveMcpAuthorizeRedirect(
 			SERVER,
-			"?client_id=c1&response_type=code&state=s%20p"
+			"?client_id=42&response_type=code&state=1e5&nonce=null&max_age=0&resource=https%3A%2F%2Fa%2Fmcp&resource=https%3A%2F%2Fb%2Fmcp"
 		);
 		const params = new URL(url ?? "").searchParams;
-		expect(params.get("client_id")).toBe("c1");
-		expect(params.get("state")).toBe("s p");
+		expect(params.get("client_id")).toBe("42");
+		expect(params.get("state")).toBe("1e5");
+		expect(params.get("nonce")).toBe("null");
+		expect(params.getAll("resource")).toEqual([
+			"https://a/mcp",
+			"https://b/mcp",
+		]);
+		expect(params.has("max_age")).toBe(false);
 	});
 
 	it("normalizes a trailing slash on the server URL", () => {
@@ -93,10 +83,10 @@ describe("resolveMcpAuthorizeRedirect", () => {
 	});
 
 	it("URL-encodes parameter values", () => {
-		const url = resolveMcpAuthorizeRedirect(SERVER, {
-			client_id: "c 1&x=y",
-			response_type: "code",
-		});
+		const url = resolveMcpAuthorizeRedirect(
+			SERVER,
+			`?${new URLSearchParams({ client_id: "c 1&x=y", response_type: "code" })}`
+		);
 		expect(url).toContain("client_id=c+1%26x%3Dy");
 	});
 });

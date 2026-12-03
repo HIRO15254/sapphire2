@@ -2,14 +2,22 @@ import type { AppRouter } from "@sapphire2/api/routers/index";
 
 import { env } from "@sapphire2/env/web";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { del, get, set } from "idb-keyval";
 import { createElement } from "react";
 import { toast } from "sonner";
 import { Toast } from "@/shared/components/ui/sonner";
-import { isConcurrentChange } from "@/shared/lib/query-failure";
+import { isConcurrentChange, trpcErrorCode } from "@/shared/lib/query-failure";
+import { SESSION_QUERY_KEY } from "@/shared/lib/session";
+import { withPersistenceSuspended } from "@/utils/query-persistence";
+
+function expireSessionOnUnauthorized(error: unknown): void {
+	if (trpcErrorCode(error) === "UNAUTHORIZED") {
+		queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+	}
+}
 
 export const queryClient = new QueryClient({
 	defaultOptions: {
@@ -22,6 +30,8 @@ export const queryClient = new QueryClient({
 			staleTime: 0,
 		},
 	},
+	mutationCache: new MutationCache({ onError: expireSessionOnUnauthorized }),
+	queryCache: new QueryCache({ onError: expireSessionOnUnauthorized }),
 });
 
 queryClient.getMutationCache().subscribe((event) => {
@@ -57,8 +67,10 @@ export const persister = createAsyncStoragePersister({
 });
 
 export function clearPersistedQueryCache(): Promise<void> {
-	queryClient.clear();
-	return Promise.resolve(persister.removeClient());
+	return withPersistenceSuspended(async () => {
+		queryClient.clear();
+		await persister.removeClient();
+	});
 }
 
 export const trpcClient = createTRPCClient<AppRouter>({

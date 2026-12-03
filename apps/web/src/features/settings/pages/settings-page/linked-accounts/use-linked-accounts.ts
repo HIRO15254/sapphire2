@@ -1,8 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
-import { useSetPasswordForm } from "@/shared/hooks/use-set-password-form";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
+import { sessionQueryOptions } from "@/shared/lib/session";
 
 interface LinkedAccount {
 	accountId: string;
@@ -65,29 +70,12 @@ function onlyMethodNote(
 	return `${only.label} is your only way to sign in, so it can't be unlinked. Set a password or link ${other?.label} first.`;
 }
 
-export function useLinkedPasswordForm(options: {
-	onOpenChange: (open: boolean) => void;
-	onSuccess: () => void;
-}) {
-	const { form } = useSetPasswordForm(options);
-	const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		event.stopPropagation();
-		form.handleSubmit();
-	};
-	const onFieldChange =
-		(field: { handleChange: (value: string) => void }) =>
-		(event: React.ChangeEvent<HTMLInputElement>) =>
-			field.handleChange(event.target.value);
-	return { form, onFieldChange, onSubmit };
-}
-
 export function useLinkedAccounts() {
 	const navigate = useNavigate();
 	const { error: linkErrorReason, linkError } = useSearch({
 		from: "/settings",
 	});
-	const { data: session } = authClient.useSession();
+	const { data: sessionState } = useQuery(sessionQueryOptions());
 	const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [isRefreshPending, setIsRefreshPending] = useState(false);
@@ -96,17 +84,16 @@ export function useLinkedAccounts() {
 
 	const fetchAccounts = useCallback(async () => {
 		setIsRefreshPending(true);
-		try {
-			const result = await authClient.listAccounts();
-			setAccounts((result.data as LinkedAccount[] | null) ?? []);
+		const outcome = await runAuthRequest(authClient.listAccounts());
+		if (outcome.kind === "ok") {
+			setAccounts(outcome.data ?? []);
 			setError(null);
-		} catch {
+		} else {
 			setError("Couldn't load your sign-in methods.");
 			setAccounts([]);
-		} finally {
-			setLoading(false);
-			setIsRefreshPending(false);
 		}
+		setLoading(false);
+		setIsRefreshPending(false);
 	}, []);
 
 	useEffect(() => {
@@ -129,13 +116,19 @@ export function useLinkedAccounts() {
 
 	const handleLink = async (providerId: SocialProviderId) => {
 		const settingsUrl = `${window.location.origin}/settings`;
-		const result = await authClient.linkSocial({
-			callbackURL: settingsUrl,
-			errorCallbackURL: `${settingsUrl}?linkError=${providerId}`,
-			provider: providerId,
-		});
-		if (result?.error) {
-			toastLinkFailure(providerId, result.error.message || "Try again.");
+		const outcome = await runAuthRequest(
+			authClient.linkSocial({
+				callbackURL: settingsUrl,
+				errorCallbackURL: `${settingsUrl}?linkError=${providerId}`,
+				provider: providerId,
+			})
+		);
+		if (outcome.kind === "unreachable") {
+			toastLinkFailure(providerId, AUTH_UNREACHABLE_MESSAGE);
+			return;
+		}
+		if (outcome.kind === "error") {
+			toastLinkFailure(providerId, outcome.error.message || "Try again.");
 		}
 	};
 
@@ -146,10 +139,15 @@ export function useLinkedAccounts() {
 		if (!linked) {
 			return;
 		}
-		const result = await authClient.unlinkAccount({ accountId: linked.id });
-		if (result.error) {
+		const outcome = await runAuthRequest(
+			authClient.unlinkAccount({ accountId: linked.id })
+		);
+		if (outcome.kind !== "ok") {
 			toast.error(`Couldn't unlink ${providerLabel(providerId)}`, {
-				description: result.error.message ?? undefined,
+				description:
+					outcome.kind === "error"
+						? (outcome.error.message ?? undefined)
+						: AUTH_UNREACHABLE_MESSAGE,
 			});
 			return;
 		}
@@ -168,7 +166,10 @@ export function useLinkedAccounts() {
 
 	return {
 		accounts,
-		email: session?.user.email ?? null,
+		email:
+			sessionState?.status === "authenticated"
+				? sessionState.session.user.email
+				: null,
 		error,
 		fetchAccounts,
 		handleLink,

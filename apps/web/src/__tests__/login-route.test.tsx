@@ -1,7 +1,9 @@
+import { QueryClient } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentType } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubLocation } from "./test-utils";
 
 const mocks = vi.hoisted(() => ({
 	env: { VITE_SERVER_URL: "http://localhost:8787" },
@@ -94,65 +96,61 @@ describe("LoginRoute", () => {
 	});
 
 	describe("beforeLoad guard", () => {
-		interface BeforeLoadCtx {
-			location: { search: Record<string, unknown> };
-		}
-		const ctx = (search: Record<string, unknown> = {}): BeforeLoadCtx => ({
-			location: { search },
-		});
+		const beforeLoad = () =>
+			(
+				routeModule.Route.options.beforeLoad as (context: {
+					context: { queryClient: QueryClient };
+				}) => Promise<unknown>
+			)({ context: { queryClient: new QueryClient() } });
 
 		it("redirects to the home page when a session already exists", async () => {
-			mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
-			const beforeLoad = routeModule.Route.options.beforeLoad as (
-				context: BeforeLoadCtx
-			) => Promise<unknown>;
+			mocks.getSession.mockResolvedValue({
+				data: { user: { id: "u1" } },
+				error: null,
+			});
+			stubLocation({ search: "?foo=bar" });
 
-			await expect(beforeLoad(ctx())).rejects.toThrow("redirect");
+			await expect(beforeLoad()).rejects.toThrow("redirect");
 			expect(mocks.redirect).toHaveBeenCalledWith({ to: "/" });
 		});
 
-		it("resumes a pending MCP OAuth authorize flow instead of entering the app", async () => {
-			mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
-			const beforeLoad = routeModule.Route.options.beforeLoad as (
-				context: BeforeLoadCtx
-			) => Promise<unknown>;
+		it("resumes a pending authorize flow with the raw query values", async () => {
+			mocks.getSession.mockResolvedValue({
+				data: { user: { id: "u1" } },
+				error: null,
+			});
+			stubLocation({
+				search:
+					"?client_id=c1&response_type=code&state=8423917&nonce=true&resource=https%3A%2F%2Fa%2Fmcp&resource=https%3A%2F%2Fb%2Fmcp",
+			});
 
-			await expect(
-				beforeLoad(
-					ctx({
-						client_id: "c1",
-						response_type: "code",
-						state: "s1",
-					})
-				)
-			).rejects.toThrow("redirect");
-			expect(mocks.redirect).toHaveBeenCalledTimes(1);
-			const arg = mocks.redirect.mock.calls[0]?.[0] as { href: string };
-			expect(
-				arg.href.startsWith("http://localhost:8787/api/auth/oauth2/authorize?")
-			).toBe(true);
-			expect(arg.href).toContain("client_id=c1");
+			await expect(beforeLoad()).rejects.toThrow("redirect");
+			const [input] = mocks.redirect.mock.lastCall ?? [];
+			const { href } = input as { href: string };
+			const url = new URL(href);
+			expect(`${url.origin}${url.pathname}`).toBe(
+				"http://localhost:8787/api/auth/oauth2/authorize"
+			);
+			expect(url.searchParams.get("state")).toBe("8423917");
+			expect(url.searchParams.get("nonce")).toBe("true");
+			expect(url.searchParams.getAll("resource")).toEqual([
+				"https://a/mcp",
+				"https://b/mcp",
+			]);
 		});
 
-		it("ignores a non-OAuth query and enters the app normally", async () => {
-			mocks.getSession.mockResolvedValue({ data: { user: { id: "u1" } } });
-			const beforeLoad = routeModule.Route.options.beforeLoad as (
-				context: BeforeLoadCtx
-			) => Promise<unknown>;
+		it("shows the form when there is no session", async () => {
+			mocks.getSession.mockResolvedValue({ data: null, error: null });
+			stubLocation({ search: "?client_id=c1&response_type=code" });
 
-			await expect(beforeLoad(ctx({ foo: "bar" }))).rejects.toThrow("redirect");
-			expect(mocks.redirect).toHaveBeenCalledWith({ to: "/" });
+			await expect(beforeLoad()).resolves.toBeUndefined();
+			expect(mocks.redirect).not.toHaveBeenCalled();
 		});
 
-		it("does not redirect when there is no session", async () => {
-			mocks.getSession.mockResolvedValue({ data: null });
-			const beforeLoad = routeModule.Route.options.beforeLoad as (
-				context: BeforeLoadCtx
-			) => Promise<unknown>;
+		it("shows the form instead of an error screen when the server is unreachable", async () => {
+			mocks.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
 
-			await expect(
-				beforeLoad(ctx({ client_id: "c1", response_type: "code" }))
-			).resolves.toBeUndefined();
+			await expect(beforeLoad()).resolves.toBeUndefined();
 			expect(mocks.redirect).not.toHaveBeenCalled();
 		});
 	});

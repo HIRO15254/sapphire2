@@ -9,6 +9,7 @@ import { tablerIconsPlugin } from "./src/plugins/vite-plugin-tabler-icons";
 import { pwaManifest } from "./src/shared/lib/pwa-manifest";
 
 const NOTO_SANS_JP_ASSET = /\/assets\/noto-sans-jp-.*\.woff2$/u;
+const JETBRAINS_MONO_ASSET = /\/assets\/jetbrains-mono-.*\.woff2$/u;
 const TABLER_ICONS_ASSET = /\/assets\/tabler-icons\..*\.woff2$/u;
 
 export default defineConfig(({ mode }) => ({
@@ -36,6 +37,15 @@ export default defineConfig(({ mode }) => ({
 							expiration: { maxAgeSeconds: 31_536_000, maxEntries: 128 },
 						},
 						urlPattern: NOTO_SANS_JP_ASSET,
+					},
+					{
+						handler: "CacheFirst",
+						options: {
+							cacheableResponse: { statuses: [200] },
+							cacheName: "jetbrains-mono",
+							expiration: { maxAgeSeconds: 31_536_000, maxEntries: 16 },
+						},
+						urlPattern: JETBRAINS_MONO_ASSET,
 					},
 					{
 						handler: "CacheFirst",

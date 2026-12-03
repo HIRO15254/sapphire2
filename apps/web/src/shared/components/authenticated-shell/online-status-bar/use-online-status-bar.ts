@@ -1,54 +1,40 @@
-import { useIsMutating } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useOnlineStatus } from "@/shared/hooks/use-online-status";
 
-type DisplayState = "hidden" | "offline" | "syncing" | "back-online";
+export type DisplayState = "hidden" | "offline" | "back-online";
 
-interface UseOnlineStatusBarResult {
-	displayState: DisplayState;
+const BACK_ONLINE_MS = 2000;
+
+function displayStateOf(isOnline: boolean, phase: DisplayState): DisplayState {
+	if (!isOnline) {
+		return "offline";
+	}
+	return phase === "offline" ? "back-online" : phase;
 }
 
-export function useOnlineStatusBar(): UseOnlineStatusBarResult {
+export function useOnlineStatusBar(): { displayState: DisplayState } {
 	const isOnline = useOnlineStatus();
-	const isMutating = useIsMutating();
-	const [displayState, setDisplayState] = useState<DisplayState>("hidden");
-	const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const wasOfflineRef = useRef(false);
+	const [phase, setPhase] = useState<DisplayState>(
+		isOnline ? "hidden" : "offline"
+	);
 
 	useEffect(() => {
 		if (!isOnline) {
-			wasOfflineRef.current = true;
-			if (fadeTimerRef.current) {
-				clearTimeout(fadeTimerRef.current);
-				fadeTimerRef.current = null;
-			}
-			setDisplayState("offline");
+			setPhase("offline");
 			return;
 		}
+		if (phase === "offline") {
+			setPhase("back-online");
+		}
+	}, [isOnline, phase]);
 
-		// biome-ignore lint/suspicious/noUnnecessaryConditions: The ref changes across effect executions.
-		if (!wasOfflineRef.current) {
-			setDisplayState("hidden");
+	useEffect(() => {
+		if (phase !== "back-online") {
 			return;
 		}
+		const timer = setTimeout(() => setPhase("hidden"), BACK_ONLINE_MS);
+		return () => clearTimeout(timer);
+	}, [phase]);
 
-		if (isMutating > 0) {
-			setDisplayState("syncing");
-			return;
-		}
-
-		setDisplayState("back-online");
-		fadeTimerRef.current = setTimeout(() => {
-			setDisplayState("hidden");
-			wasOfflineRef.current = false;
-		}, 2000);
-
-		return () => {
-			if (fadeTimerRef.current) {
-				clearTimeout(fadeTimerRef.current);
-			}
-		};
-	}, [isOnline, isMutating]);
-
-	return { displayState };
+	return { displayState: displayStateOf(isOnline, phase) };
 }

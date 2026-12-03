@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement } from "react";
+import { createElement, useCallback } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	UpdateNotesProvider,
@@ -30,7 +30,8 @@ vi.mock("@/features/update-notes/hooks/use-update-notes-viewed", () => ({
 }));
 
 function Probe() {
-	const { isOpen, close, viewedVersions } = useUpdateNotesSheet();
+	const { isOpen, setIsOpen, viewedVersions } = useUpdateNotesSheet();
+	const close = useCallback(() => setIsOpen(false), [setIsOpen]);
 	return (
 		<div>
 			<span data-testid="state">{isOpen ? "open" : "closed"}</span>

@@ -15,7 +15,7 @@ interface FormSheetProps {
 	className?: string;
 	confirmLabel?: string;
 	formId: string;
-	isLoading?: boolean;
+	isLoading: boolean;
 	isSaveDisabled?: boolean;
 	onOpenChange: (open: boolean) => void;
 	open: boolean;
@@ -27,7 +27,7 @@ export function FormSheet({
 	className,
 	confirmLabel = "Save",
 	formId,
-	isLoading = false,
+	isLoading,
 	isSaveDisabled = false,
 	onOpenChange,
 	open,

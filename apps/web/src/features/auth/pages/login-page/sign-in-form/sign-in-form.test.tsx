@@ -38,16 +38,16 @@ vi.mock("@/lib/auth-client", () => ({
 			passkey: mocks.signInPasskey,
 			social: mocks.signInSocial,
 		},
-		useSession: () => ({
-			isPending: false,
-		}),
 	},
 }));
 
 describe("SignInForm", () => {
 	it("submits valid credentials and calls the switch callback", async () => {
 		const user = userEvent.setup();
-		mocks.signInEmail.mockResolvedValue(undefined);
+		mocks.signInEmail.mockResolvedValue({
+			data: null,
+			error: { status: 500, statusText: "Internal Server Error" },
+		});
 
 		render(<SignInForm onSwitchToSignUp={mocks.onSwitchToSignUp} />);
 
@@ -69,9 +69,9 @@ describe("SignInForm", () => {
 
 	it("shows wrong credentials and clears only the password", async () => {
 		const user = userEvent.setup();
-		mocks.signInEmail.mockImplementation((_credentials, callbacks) => {
-			callbacks.onError({ error: { status: 401 } });
-			return Promise.resolve();
+		mocks.signInEmail.mockResolvedValue({
+			data: null,
+			error: { status: 401, statusText: "Unauthorized" },
 		});
 		render(<SignInForm onSwitchToSignUp={mocks.onSwitchToSignUp} />);
 		await user.type(screen.getByLabelText("Email"), "hero@example.com");

@@ -2,23 +2,23 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import z from "zod";
+import { useSocialSignIn } from "@/features/auth/hooks/use-social-sign-in";
 import { offerAutomaticPasskey } from "@/features/auth/utils/auto-register-passkey";
-import {
-	pendingAuthorizeUrl,
-	type SocialProvider,
-	socialCallbackUrl,
-	socialErrorCallbackUrl,
-} from "@/features/auth/utils/login-continuation";
+import { pendingAuthorizeUrl } from "@/features/auth/utils/login-continuation";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 
 const EMAIL_IN_USE_MESSAGE = "This email is already in use";
 const RETRY_MESSAGE = "Try again.";
 
 export function useSignUp() {
 	const navigate = useNavigate({ from: "/" });
-	const { isPending } = authClient.useSession();
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [emailInUse, setEmailInUse] = useState<string | null>(null);
+	const { onSocialSignIn, pendingProvider } = useSocialSignIn(setErrorMessage);
 
 	const form = useForm({
 		defaultValues: {
@@ -28,33 +28,34 @@ export function useSignUp() {
 		},
 		onSubmit: async ({ value }) => {
 			setErrorMessage(null);
-			await authClient.signUp.email(
-				{
+			const outcome = await runAuthRequest(
+				authClient.signUp.email({
 					email: value.email,
 					name: value.name,
 					password: value.password,
-				},
-				{
-					onError: (error) => {
-						if (error.error.code?.startsWith("USER_ALREADY_EXISTS")) {
-							setEmailInUse(value.email);
-							return;
-						}
-						setErrorMessage(
-							error.error.message || error.error.statusText || RETRY_MESSAGE
-						);
-					},
-					onSuccess: () => {
-						const authorizeUrl = pendingAuthorizeUrl();
-						if (authorizeUrl) {
-							window.location.assign(authorizeUrl);
-							return;
-						}
-						navigate({ to: "/" });
-						offerAutomaticPasskey();
-					},
-				}
+				})
 			);
+			if (outcome.kind === "unreachable") {
+				setErrorMessage(AUTH_UNREACHABLE_MESSAGE);
+				return;
+			}
+			if (outcome.kind === "error") {
+				if (outcome.error.code?.startsWith("USER_ALREADY_EXISTS")) {
+					setEmailInUse(value.email);
+					return;
+				}
+				setErrorMessage(
+					outcome.error.message || outcome.error.statusText || RETRY_MESSAGE
+				);
+				return;
+			}
+			const authorizeUrl = pendingAuthorizeUrl();
+			if (authorizeUrl) {
+				window.location.assign(authorizeUrl);
+				return;
+			}
+			navigate({ to: "/" });
+			offerAutomaticPasskey();
 		},
 		validators: {
 			onSubmit: z.object({
@@ -75,29 +76,17 @@ export function useSignUp() {
 			field.handleChange(event.target.value);
 	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
-	const signUpWithProvider = async (provider: SocialProvider) => {
-		setErrorMessage(null);
-		const result = await authClient.signIn.social({
-			callbackURL: socialCallbackUrl(),
-			errorCallbackURL: socialErrorCallbackUrl(provider),
-			provider,
-		});
-		if (result.error) {
-			setErrorMessage(result.error.message || RETRY_MESSAGE);
-		}
-	};
-
 	return {
 		emailError: (email: string) =>
 			email === emailInUse ? EMAIL_IN_USE_MESSAGE : undefined,
 		errorMessage,
 		form,
-		isBusy: isSubmitting,
-		isPending,
+		isBusy: isSubmitting || pendingProvider !== null,
 		isSubmitting,
 		onFieldChange,
-		onSignUpWithDiscord: () => signUpWithProvider("discord"),
-		onSignUpWithGoogle: () => signUpWithProvider("google"),
+		onSignUpWithDiscord: onSocialSignIn("discord"),
+		onSignUpWithGoogle: onSocialSignIn("google"),
 		onSubmit,
+		pendingProvider,
 	};
 }

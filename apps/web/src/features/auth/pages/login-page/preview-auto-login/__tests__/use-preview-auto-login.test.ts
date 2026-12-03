@@ -6,6 +6,12 @@ import {
 	stubLocation,
 } from "@/__tests__/test-utils";
 import { usePreviewAutoLogin } from "@/features/auth/pages/login-page/preview-auto-login/use-preview-auto-login";
+import { pausePreviewAutoLogin } from "@/shared/lib/preview-auto-login";
+
+const REJECTED_SIGN_IN = {
+	data: null,
+	error: { status: 401, statusText: "Unauthorized" },
+};
 
 const mocks = vi.hoisted(() => ({
 	env: {
@@ -202,21 +208,35 @@ describe("usePreviewAutoLogin", () => {
 		mocks.env.VITE_PREVIEW_AUTO_LOGIN = "true";
 		mocks.env.VITE_PREVIEW_LOGIN_EMAIL = "preview@example.com";
 		mocks.env.VITE_PREVIEW_LOGIN_PASSWORD = "preview-pass";
-		mocks.signInEmail.mockResolvedValue({ data: null });
+		mocks.signInEmail.mockResolvedValue(REJECTED_SIGN_IN);
 		renderHook(() => usePreviewAutoLogin());
 		await waitFor(() => expect(mocks.signInEmail).toHaveBeenCalled());
 		expect(window.location.assign).not.toHaveBeenCalled();
 		expect(mocks.navigate).not.toHaveBeenCalled();
 	});
 
-	it("does NOT navigate when signIn returns no data (failed auto-login)", async () => {
+	it("logs a rejected sign-in and stays on the form", async () => {
 		mocks.env.VITE_PREVIEW_AUTO_LOGIN = "true";
 		mocks.env.VITE_PREVIEW_LOGIN_EMAIL = "preview@example.com";
 		mocks.env.VITE_PREVIEW_LOGIN_PASSWORD = "preview-pass";
-		mocks.signInEmail.mockResolvedValue({ data: null });
+		mocks.signInEmail.mockResolvedValue(REJECTED_SIGN_IN);
 		renderHook(() => usePreviewAutoLogin());
-		await waitFor(() => expect(mocks.signInEmail).toHaveBeenCalled());
+		await waitFor(() =>
+			expect(console.error).toHaveBeenCalledWith(
+				"Preview auto-login failed",
+				REJECTED_SIGN_IN.error
+			)
+		);
 		expect(mocks.navigate).not.toHaveBeenCalled();
+	});
+
+	it("stays on the form after the user signed out in this tab", () => {
+		mocks.env.VITE_PREVIEW_AUTO_LOGIN = "true";
+		mocks.env.VITE_PREVIEW_LOGIN_EMAIL = "preview@example.com";
+		mocks.env.VITE_PREVIEW_LOGIN_PASSWORD = "preview-pass";
+		pausePreviewAutoLogin();
+		renderHook(() => usePreviewAutoLogin());
+		expect(mocks.signInEmail).not.toHaveBeenCalled();
 	});
 
 	it("attempts only once per mount (re-render does not re-trigger)", async () => {

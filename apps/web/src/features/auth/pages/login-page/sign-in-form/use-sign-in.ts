@@ -1,16 +1,19 @@
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import z from "zod";
+import { useSocialSignIn } from "@/features/auth/hooks/use-social-sign-in";
 import { offerAutomaticPasskey } from "@/features/auth/utils/auto-register-passkey";
 import {
+	clearSocialSignInError,
 	pendingAuthorizeUrl,
-	type SocialProvider,
-	socialCallbackUrl,
-	socialErrorCallbackUrl,
 	socialSignInErrorMessage,
 } from "@/features/auth/utils/login-continuation";
 import { authClient } from "@/lib/auth-client";
+import {
+	AUTH_UNREACHABLE_MESSAGE,
+	runAuthRequest,
+} from "@/shared/lib/auth-request";
 import { isCancelledCeremony, isPasskeySupported } from "@/shared/lib/webauthn";
 
 const WRONG_CREDENTIALS_MESSAGE =
@@ -19,11 +22,15 @@ const RETRY_MESSAGE = "Try again.";
 
 export function useSignIn() {
 	const navigate = useNavigate({ from: "/" });
-	const { isPending } = authClient.useSession();
 	const [isPasskeyPending, setIsPasskeyPending] = useState(false);
-	const [errorMessage, setErrorMessage] = useState<string | null>(() =>
-		socialSignInErrorMessage(window.location.search)
+	const [errorMessage, setErrorMessage] = useState<string | null>(
+		socialSignInErrorMessage
 	);
+	const { onSocialSignIn, pendingProvider } = useSocialSignIn(setErrorMessage);
+
+	useEffect(() => {
+		clearSocialSignInError();
+	}, []);
 
 	const enterApp = () => {
 		const authorizeUrl = pendingAuthorizeUrl();
@@ -42,29 +49,30 @@ export function useSignIn() {
 		},
 		onSubmit: async ({ value, formApi }) => {
 			setErrorMessage(null);
-			await authClient.signIn.email(
-				{
+			const outcome = await runAuthRequest(
+				authClient.signIn.email({
 					email: value.email,
 					password: value.password,
-				},
-				{
-					onError: (error) => {
-						if (error.error.status === 401) {
-							formApi.setFieldValue("password", "");
-							setErrorMessage(WRONG_CREDENTIALS_MESSAGE);
-							return;
-						}
-						setErrorMessage(
-							error.error.message || error.error.statusText || RETRY_MESSAGE
-						);
-					},
-					onSuccess: () => {
-						if (enterApp()) {
-							offerAutomaticPasskey();
-						}
-					},
-				}
+				})
 			);
+			if (outcome.kind === "unreachable") {
+				setErrorMessage(AUTH_UNREACHABLE_MESSAGE);
+				return;
+			}
+			if (outcome.kind === "error") {
+				if (outcome.error.status === 401) {
+					formApi.setFieldValue("password", "");
+					setErrorMessage(WRONG_CREDENTIALS_MESSAGE);
+					return;
+				}
+				setErrorMessage(
+					outcome.error.message || outcome.error.statusText || RETRY_MESSAGE
+				);
+				return;
+			}
+			if (enterApp()) {
+				offerAutomaticPasskey();
+			}
 		},
 		validators: {
 			onSubmit: z.object({
@@ -92,11 +100,19 @@ export function useSignIn() {
 		setIsPasskeyPending(true);
 		setErrorMessage(null);
 		try {
-			const result = await authClient.signIn.passkey();
-			if (!result?.data || result.error) {
-				if (!isCancelledCeremony(result?.error)) {
-					setErrorMessage(result?.error?.message || RETRY_MESSAGE);
+			const outcome = await runAuthRequest(authClient.signIn.passkey());
+			if (outcome.kind === "unreachable") {
+				setErrorMessage(AUTH_UNREACHABLE_MESSAGE);
+				return;
+			}
+			if (outcome.kind === "error") {
+				if (!isCancelledCeremony(outcome.error)) {
+					setErrorMessage(outcome.error.message || RETRY_MESSAGE);
 				}
+				return;
+			}
+			if (!outcome.data) {
+				setErrorMessage(RETRY_MESSAGE);
 				return;
 			}
 			enterApp();
@@ -105,30 +121,18 @@ export function useSignIn() {
 		}
 	};
 
-	const signInWithProvider = async (provider: SocialProvider) => {
-		setErrorMessage(null);
-		const result = await authClient.signIn.social({
-			callbackURL: socialCallbackUrl(),
-			errorCallbackURL: socialErrorCallbackUrl(provider),
-			provider,
-		});
-		if (result.error) {
-			setErrorMessage(result.error.message || RETRY_MESSAGE);
-		}
-	};
-
 	return {
 		errorMessage,
 		form,
-		isBusy: isSubmitting || isPasskeyPending,
+		isBusy: isSubmitting || isPasskeyPending || pendingProvider !== null,
 		isPasskeyPending,
 		isPasskeySupported: isPasskeySupported(),
-		isPending,
 		isSubmitting,
 		onFieldChange,
-		onSignInWithDiscord: () => signInWithProvider("discord"),
-		onSignInWithGoogle: () => signInWithProvider("google"),
+		onSignInWithDiscord: onSocialSignIn("discord"),
+		onSignInWithGoogle: onSocialSignIn("google"),
 		onSignInWithPasskey,
 		onSubmit,
+		pendingProvider,
 	};
 }

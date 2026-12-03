@@ -1,7 +1,7 @@
+import type { Ref } from "react";
 import { AuthFormLayout } from "@/features/auth/pages/login-page/auth-form-layout";
 import { DiscordIcon } from "@/shared/components/icons/discord";
 import { GoogleIcon } from "@/shared/components/icons/google";
-import Loader from "@/shared/components/loader";
 import {
 	Alert,
 	AlertDescription,
@@ -14,8 +14,10 @@ import { Spinner } from "@/shared/components/ui/spinner";
 import { useSignUp } from "./use-sign-up";
 
 export default function SignUpForm({
+	headingRef,
 	onSwitchToSignIn,
 }: {
+	headingRef?: Ref<HTMLHeadingElement>;
 	onSwitchToSignIn: () => void;
 }) {
 	const {
@@ -23,17 +25,13 @@ export default function SignUpForm({
 		errorMessage,
 		form,
 		isBusy,
-		isPending,
 		isSubmitting,
 		onFieldChange,
 		onSubmit,
 		onSignUpWithDiscord,
 		onSignUpWithGoogle,
+		pendingProvider,
 	} = useSignUp();
-
-	if (isPending) {
-		return <Loader />;
-	}
 
 	return (
 		<AuthFormLayout
@@ -46,6 +44,7 @@ export default function SignUpForm({
 				) : null
 			}
 			description="Track sessions, stats and balances in one place."
+			headingRef={headingRef}
 			isBusy={isBusy}
 			onSwitchMode={onSwitchToSignIn}
 			providers={
@@ -58,7 +57,11 @@ export default function SignUpForm({
 						type="button"
 						variant="outline"
 					>
-						<GoogleIcon className="size-4" />
+						{pendingProvider === "google" ? (
+							<Spinner />
+						) : (
+							<GoogleIcon className="size-4" />
+						)}
 						Sign up with Google
 					</Button>
 					<Button
@@ -69,7 +72,11 @@ export default function SignUpForm({
 						type="button"
 						variant="outline"
 					>
-						<DiscordIcon className="size-4" />
+						{pendingProvider === "discord" ? (
+							<Spinner />
+						) : (
+							<DiscordIcon className="size-4" />
+						)}
 						Sign up with Discord
 					</Button>
 				</>
