@@ -15,6 +15,23 @@ import {
 	ItemMedia,
 } from "@/shared/components/ui/item";
 
+export function FlatSection({
+	children,
+	heading,
+}: {
+	children: ReactNode;
+	heading: string;
+}) {
+	return (
+		<section aria-label={heading} className="flex flex-col">
+			<h2 className="text-muted-foreground border-border m-0 border-t px-3.5 pt-3.5 pb-1 text-[11px] font-semibold tracking-[var(--tracking-caps)] uppercase">
+				{heading}
+			</h2>
+			{children}
+		</section>
+	);
+}
+
 export function ListSection({
 	children,
 	heading,
@@ -100,6 +117,7 @@ interface FeedRowProps {
 	amount?: ReactNode;
 	amountClassName?: string;
 	badge?: ReactNode;
+	flat?: boolean;
 	icon?: ReactNode;
 	meta?: ReactNode;
 	onClick?: () => void;
@@ -112,6 +130,7 @@ export function FeedRow({
 	amount,
 	amountClassName,
 	badge,
+	flat = false,
 	icon,
 	meta,
 	onClick,
@@ -161,8 +180,10 @@ export function FeedRow({
 			) : null}
 		</>
 	);
-	const className =
-		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 border-b px-3.5 py-[5px] text-left last:border-b-0";
+	const className = cn(
+		"border-border text-foreground flex min-h-12 w-full items-center gap-2.5 px-3.5 py-[5px] text-left",
+		flat ? "border-t" : "border-b last:border-b-0"
+	);
 	return onClick ? (
 		<button
 			className={cn(
