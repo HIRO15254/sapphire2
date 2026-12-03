@@ -169,7 +169,10 @@ const SHARED_PAYLOADS = {
 	update_stack: updateStackPayload,
 } as const satisfies Record<string, z.ZodType>;
 
-const PAYLOADS: Record<EntryKind, Record<string, z.ZodType>> = {
+export const PLAY_EVENT_PAYLOADS: Record<
+	EntryKind,
+	Record<string, z.ZodType>
+> = {
 	cash: {
 		...SHARED_PAYLOADS,
 		all_in: allInPayload,
@@ -190,6 +193,6 @@ export function playEventPayloadSchema(
 	kind: EntryKind,
 	type: string
 ): z.ZodType | null {
-	const schemas = PAYLOADS[kind];
+	const schemas = PLAY_EVENT_PAYLOADS[kind];
 	return Object.hasOwn(schemas, type) ? (schemas[type] ?? null) : null;
 }
