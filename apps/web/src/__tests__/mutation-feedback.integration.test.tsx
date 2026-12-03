@@ -301,6 +301,36 @@ it("rolls back and refetches after a concurrent change", async () => {
 	await screen.findByText("changed elsewhere");
 });
 
+function useRepeatedSaveProbe() {
+	const mutation = useUndoableMutation(
+		trpc.write.mutationOptions({ onMutate: () => value }),
+		{
+			inverse: async (_variables, _data, previous) => {
+				await client.write.mutate(previous ?? "before");
+			},
+			message: "Record updated",
+		}
+	);
+	const onSave = (next: string) => () =>
+		mutation.mutateAsync(next).catch(() => undefined);
+	return { onSave };
+}
+
+function RepeatedSaveProbe() {
+	const { onSave } = useRepeatedSaveProbe();
+	return (
+		<>
+			<Toaster />
+			<button onClick={onSave("x")} type="button">
+				Save x
+			</button>
+			<button onClick={onSave("y")} type="button">
+				Save y
+			</button>
+		</>
+	);
+}
+
 describe("mutation feedback", () => {
 	it("expires the Undo offer after six seconds", async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -326,6 +356,20 @@ describe("mutation feedback", () => {
 		fireEvent.click(await screen.findByRole("button", { name: undoName }));
 		await screen.findByText("Change undone");
 		expect(value).toBe("before");
+	});
+	it("offers Undo only for the latest save", async () => {
+		renderIntegrationPage(<RepeatedSaveProbe />, { path: "/", queryClient });
+		fireEvent.click(await screen.findByRole("button", { name: "Save x" }));
+		await screen.findByRole("button", { name: undoName });
+		fireEvent.click(screen.getByRole("button", { name: "Save y" }));
+		await waitFor(() => {
+			expect(value).toBe("y");
+			expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+			expect(screen.getAllByRole("button", { name: undoName })).toHaveLength(1);
+		});
+		fireEvent.click(screen.getByRole("button", { name: undoName }));
+		await screen.findByText("Change undone");
+		expect(value).toBe("x");
 	});
 	it("does not revert the saved value if the inverse is rejected", async () => {
 		failUndo = true;

@@ -4,15 +4,22 @@ import SignUpForm from "@/features/auth/pages/login-page/sign-up-form";
 import { useLoginPage } from "./use-login-page";
 
 export function LoginPage() {
-	const { showSignIn, onSwitchToSignIn, onSwitchToSignUp } = useLoginPage();
+	const { headingRef, showSignIn, onSwitchToSignIn, onSwitchToSignUp } =
+		useLoginPage();
 
 	return (
 		<div className="bg-background text-foreground min-h-svh">
 			<PreviewAutoLogin />
 			{showSignIn ? (
-				<SignInForm onSwitchToSignUp={onSwitchToSignUp} />
+				<SignInForm
+					headingRef={headingRef}
+					onSwitchToSignUp={onSwitchToSignUp}
+				/>
 			) : (
-				<SignUpForm onSwitchToSignIn={onSwitchToSignIn} />
+				<SignUpForm
+					headingRef={headingRef}
+					onSwitchToSignIn={onSwitchToSignIn}
+				/>
 			)}
 		</div>
 	);

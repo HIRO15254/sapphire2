@@ -11,6 +11,16 @@ export interface PasskeyEntry {
 	name?: string | null;
 }
 
+const DELETE_FAILED = "Couldn't remove the passkey";
+const RENAME_FAILED = "Couldn't rename the passkey";
+const NETWORK_MESSAGE =
+	"Couldn't reach the server. Check your connection and try again.";
+
+function unlessReplaced(target: PasskeyEntry) {
+	return (current: PasskeyEntry | null) =>
+		current?.id === target.id ? null : current;
+}
+
 export function usePasskeys() {
 	const [passkeys, setPasskeys] = useState<PasskeyEntry[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -60,17 +70,18 @@ export function usePasskeys() {
 	}, [refreshPasskeys]);
 
 	const onDeletePasskey = async () => {
-		if (!deleteTarget || isDeletePending) {
+		const target = deleteTarget;
+		if (!target || isDeletePending) {
 			return;
 		}
 
 		setIsDeletePending(true);
 		try {
 			const result = await authClient.passkey.deletePasskey({
-				id: deleteTarget.id,
+				id: target.id,
 			});
 			if (result.error) {
-				toast.error("Couldn't remove the passkey", {
+				toast.error(DELETE_FAILED, {
 					description: result.error.message ?? undefined,
 				});
 				return;
@@ -78,33 +89,38 @@ export function usePasskeys() {
 
 			toast.info("Passkey removed");
 			setAutomaticPasskeyOptOut(true);
-			setDeleteTarget(null);
+			setDeleteTarget(unlessReplaced(target));
 			await refreshPasskeys();
+		} catch {
+			toast.error(DELETE_FAILED, { description: NETWORK_MESSAGE });
 		} finally {
 			setIsDeletePending(false);
 		}
 	};
 
 	const onRenamePasskey = async (name: string) => {
-		if (!renameTarget || isRenamePending) {
+		const target = renameTarget;
+		if (!target || isRenamePending) {
 			return;
 		}
 
 		setIsRenamePending(true);
 		try {
 			const result = await authClient.passkey.updatePasskey({
-				id: renameTarget.id,
+				id: target.id,
 				name,
 			});
 			if (result.error) {
-				toast.error("Couldn't rename the passkey", {
+				toast.error(RENAME_FAILED, {
 					description: result.error.message ?? undefined,
 				});
 				return;
 			}
 
-			setRenameTarget(null);
+			setRenameTarget(unlessReplaced(target));
 			await refreshPasskeys();
+		} catch {
+			toast.error(RENAME_FAILED, { description: NETWORK_MESSAGE });
 		} finally {
 			setIsRenamePending(false);
 		}

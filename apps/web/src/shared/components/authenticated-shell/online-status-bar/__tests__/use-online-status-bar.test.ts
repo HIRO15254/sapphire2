@@ -103,4 +103,21 @@ describe("useOnlineStatusBar", () => {
 		});
 		expect(result.current.displayState).toBe("hidden");
 	});
+
+	it("keeps 'back-online' when a save starts after reconnecting", () => {
+		mocks.onlineStatus = false;
+		const { result, rerender } = renderHook(() => useOnlineStatusBar());
+		mocks.onlineStatus = true;
+		rerender();
+		expect(result.current.displayState).toBe("back-online");
+
+		mocks.mutatingCount = 1;
+		rerender();
+		expect(result.current.displayState).toBe("back-online");
+
+		act(() => {
+			vi.advanceTimersByTime(2000);
+		});
+		expect(result.current.displayState).toBe("hidden");
+	});
 });

@@ -200,7 +200,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 	{
 		description:
-			"List the user's entry tags ordered by position. Use the returned ids as tagIds of entry tools.",
+			"List the user's entry tags ordered by position, each with usageCount (the number of the user's entries that carry it; 0 when unused). Use the returned ids as tagIds of entry tools.",
 		name: "entry_tag_list",
 		procedurePath: "entryTag.list",
 	},
@@ -215,7 +215,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 	{
 		description:
-			"List the user's tournament tags ordered by position. Use the returned ids as tagIds of tournament_create_with_levels and tournament_update_with_levels.",
+			"List the user's tournament tags ordered by position, each with usageCount (the number of the user's tournaments that carry it; 0 when unused). Use the returned ids as tagIds of tournament_create_with_levels and tournament_update_with_levels.",
 		name: "tournament_tag_list",
 		procedurePath: "tournamentTag.list",
 	},
@@ -230,7 +230,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 	{
 		description:
-			"List the user's hand tags ordered by position. hand_get_by_id and hand_list return the tags attached to each hand; attaching tags to hands is only available on the hand screen.",
+			"List the user's hand tags ordered by position, each with usageCount (the number of the user's hands that carry it; 0 when unused). hand_get_by_id and hand_list return the tags attached to each hand; attaching tags to hands is only available on the hand screen.",
 		name: "hand_tag_list",
 		procedurePath: "handTag.list",
 	},
@@ -245,7 +245,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 	{
 		description:
-			"List the user's player tags ordered by position, with their color. Use the returned ids as tagIds of player_list; attaching tags to players is only available on the player screen.",
+			"List the user's player tags ordered by position, with their color and usageCount (the number of the user's players that carry it; 0 when unused). Use the returned ids as tagIds of player_list; attaching tags to players is only available on the player screen.",
 		name: "player_tag_list",
 		procedurePath: "playerTag.list",
 	},
