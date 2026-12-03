@@ -107,6 +107,29 @@ describe("social sign-in account linking", () => {
 	);
 });
 
+describe("auth request bodies", () => {
+	test("an anonymous sign-up above 16 KB is refused before an account is written", async ({
+		api,
+	}) => {
+		const request = createWorkerClient(api.d1);
+		const response = await request(
+			"/api/auth/sign-up/email",
+			jsonPost({
+				email: "oversized@example.test",
+				name: "x".repeat(16 * 1024),
+				password: "correct-horse-battery",
+			})
+		);
+		expect(response.status).toBe(413);
+		expect(
+			await api.db
+				.select()
+				.from(user)
+				.where(eq(user.email, "oversized@example.test"))
+		).toEqual([]);
+	});
+});
+
 describe("tRPC mutations", () => {
 	test("a mutation sent from another site is rejected before it runs, while the web origin still writes", async ({
 		api,

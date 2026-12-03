@@ -23,6 +23,7 @@ import {
 	listOwnedGameMixes,
 	mixLineupReference,
 } from "../services/game-mix";
+import { collectUnreachableRules } from "../services/rule-collection";
 import { seedDefaultGameData } from "../services/seed-game-data";
 import {
 	compareBuiltinFirst,
@@ -311,6 +312,7 @@ export const gameMixRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "gameMix", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			const deleted = await ctx.db
 				.delete(gameMix)
 				.where(

@@ -74,7 +74,7 @@ If a documented error rejects the inverse, show **"Couldn't undo"** and leave st
 | Rule operation | restoreRule |
 | ringGame/tournament update with `rule` | restoreRule to the previous current version; if metadata also changed, update with the previous metadata, then restoreRule (two requests; either rejection shows "Couldn't undo") |
 | playEvent.create | playEvent.delete |
-| tablePlayer operation | playEvent.delete with the returned eventId (for `addNew` / `addTemporary`, the created player row remains; it is not deleted by Undo) |
+| tablePlayer operation | playEvent.delete with the returned eventId (for `addNew` the created player row remains; for `addTemporary` the same batch also deletes the temporary player when no other event or hand seat refers to it) |
 | hand.undoLast | No Undo; re-add with hand.add |
 | undoEndPlay / undoStartNextPlay | No Undo; repeat complete / endPlay / startNextPlay |
 | hand.add | hand.undoLast |
@@ -152,6 +152,7 @@ type EntryOutput = EntryMoney & {
   ruleVersionId: Id; currentMasterRuleId: Id | null;
   ruleDrift: boolean; ruleVersion: CashRule | TournamentRule;
   lineups: LineupMap;
+  linePrices: TournamentRule['prices']; // tournament entries only
   cash: { evDiff: number | null; bigBlind: number | null } | null;
   tournament: {
     placement: number | null; totalEntries: number | null; beforeDeadline: boolean;
@@ -159,7 +160,7 @@ type EntryOutput = EntryMoney & {
 };
 ```
 
-Kind-specific details are mutually exclusive. The tournament's `totalEntries` is field size; aggregate counts are always `entryCount`. `ruleDrift` is false without a linked master, otherwise `ruleVersionId !== currentMasterRuleId`, not a field comparison. Play sessions are seq ascending. `playMinutes` sums each timed Day's duration less breaks at second resolution, expressed as fractional minutes; Days without both endpoints contribute zero. Big blind, EV and settled status follow [data model](data-model.md) §12/§13.
+Kind-specific details are mutually exclusive. The tournament's `totalEntries` is field size; aggregate counts are always `entryCount`. `ruleDrift` is false without a linked master, otherwise `ruleVersionId !== currentMasterRuleId`, not a field comparison. Play sessions are seq ascending. `playMinutes` sums each timed Day's duration less breaks at second resolution, expressed as fractional minutes; Days without both endpoints contribute zero. Big blind, EV and settled status follow [data model](data-model.md) §12/§13. A tournament entry's `linePrices` holds the prices its lines' `priceId` name that are not in `ruleVersion.prices` (lines keep the price of the version they were paid under after an override, apply or relink), in the order the lines first name them, so every priced line can be labeled.
 
 `ManualPlay` times must be ordered, break duration valid, and plays chronological/nonoverlapping. Earlier plays close held/bagged; the last closes in a settled end state valid for kind; held/bagged require endStack. Manual records may omit wall-clock times without fabricating duration. `playedOn` equals the minimum local date. Entry create accepts either one top-level `payments` array for a single play or payments inside `playSessions[]`; multi-play requests must use per-play payments, and simultaneous top-level/per-play money is `BAD_REQUEST`.
 
@@ -215,7 +216,7 @@ Table size is 2–10; minBuyIn and maxBuyIn are nonnegative integers at most 10^
 
 List asset filtering means **has a ledger line in that asset**, real or virtual, not entry default asset equality. By contrast, native `stats` mode requires a real line in the selected asset. Use `stats` with an explicit mode for aggregate results. Open entries remain visible; statistics do not count them. Omitting playSessions on manual create synthesizes one ended play on playedOn. `beforeDeadline:true` stores placement null. Array tag ids are unique and owner-checked.
 
-Limits: one entry holds at most 100 playSessions, 1000 payments in total and 100 tagIds; list pages hold at most 100 entries. Update reads the rule version only for output and price checks; it never takes `ringGameId`, `tournamentId` or `rule`. A ManualPlay `id` must name an existing Day of that entry (else FORBIDDEN); kept Days keep their id and hands, and Days without id are inserted. A Day left out is deleted; one with hands is deleted only when `removedPlaySessionIds` names it, otherwise the whole update is `CONFLICT` and nothing is written, so a caller working from a stale or partial read cannot drop hands by omission. An update that keeps every Day is undone by sending the previous values. Days before the last end held (cash) or bagged (tournament) with endStack; the last ends cashed_out/finished (cash) or busted/finished (tournament); placement is not cross-checked against the end state. A synthesized Day ends cashed_out (cash), finished when placement is 1, busted otherwise (tournament). Payment priceIds must belong to the entry's rule version or already be used by the entry, with the price's asset and a role its kind pays (entry: buy_in/fee, reentry: reentry/fee, addon: chip_purchase/fee). Live entries accept only roomId, assetId, title, memo and tagIds. Delete removes the entry, its Days, hands, lines and tag links; its standalone rule version stays.
+Limits: one entry holds at most 100 playSessions, 1000 payments in total and 100 tagIds; list pages hold at most 100 entries. Update reads the rule version only for output and price checks; it never takes `ringGameId`, `tournamentId` or `rule`. A ManualPlay `id` must name an existing Day of that entry (else FORBIDDEN); kept Days keep their id and hands, and Days without id are inserted. A Day left out is deleted; one with hands is deleted only when `removedPlaySessionIds` names it, otherwise the whole update is `CONFLICT` and nothing is written, so a caller working from a stale or partial read cannot drop hands by omission. An update that keeps every Day is undone by sending the previous values. Days before the last end held (cash) or bagged (tournament) with endStack; the last ends cashed_out/finished (cash) or busted/finished (tournament); placement is not cross-checked against the end state. A synthesized Day ends cashed_out (cash), finished when placement is 1, busted otherwise (tournament). Payment priceIds must belong to the entry's rule version or already be used by the entry, with the price's asset and a role its kind pays (entry: buy_in/fee, reentry: reentry/fee, addon: chip_purchase/fee). Live entries accept only roomId, assetId, title, memo and tagIds. Delete removes the entry, its Days, hands, lines and tag links, then collects the rule versions and lineups nothing reaches any more ([game lineups](game-lineups.md#archive-and-deletion)); a version another entry, a master or a remaining price line uses stays.
 
 Rule operations are also present on live (§4). Override inserts a child under the same master and changes only the entry; unchanged signature reuses the version. Apply points to the linked master's current version. Push points the master to the entry's same-master version (or creates an equal version under that master) and aligns both ids. Relink with keepRule false applies the destination's current version; true preserves the entry's rule under that master, reusing a suitable version or creating a copy. A null destination preserves the content in a standalone version and ignores keepRule. Ordinary `update` may change metadata, but changing an already-linked master uses `relink`.
 
@@ -325,7 +326,7 @@ Every level writes the context fields `buttonSeat,tableSize,levelOrdinal,stakes,
 
 ## 8. `asset`
 
-`Asset = {id,name,unit,description,kind:currency|item,decimals,archivedAt,isFavorite,isReferenced,balance,createdAt,updatedAt}`. `isReferenced` is the same reference test that blocks `delete` and kind/decimals changes, so a screen can disable those actions before the user tries them. Balance is signed native quantity per [data model](data-model.md) §12.4, including real entry and wallet lines; for an item the same field is holdings. A buy-in reduces it immediately even while the entry is open. Virtual lines never change balance.
+`Asset = {id,name,unit,description,kind:currency|item,decimals,archivedAt,isFavorite,isReferenced,balance,createdAt,updatedAt}`. `isReferenced` is the same reference test that blocks `delete` and kind/decimals changes, so a screen can disable those actions before the user tries them. A price counts only while its rule version is reachable ([game lineups](game-lineups.md#archive-and-deletion)); `delete` and kind/decimals changes collect the unreachable versions first. Balance is signed native quantity per [data model](data-model.md) §12.4, including real entry and wallet lines; for an item the same field is holdings. A buy-in reduces it immediately even while the entry is open. Virtual lines never change balance.
 
 | Procedure | Input | Output | Additional errors | MCP |
 | --- | --- | --- | --- | --- |
@@ -453,7 +454,7 @@ Breakdown groups sort weekday numerically, length by the bucket order above, and
 | `restoreRule` M | `{id,ruleVersionId:Id}` | Tournament | Version must belong to this master: BAD_REQUEST; archived master/version allowed | Excluded: screen |
 | `archive` M | IdInput | Tournament | — | `tournament_archive` |
 | `restore` M | IdInput | Tournament | — | `tournament_restore` |
-| `delete` M | IdInput | Ack | Entry links/version/price use: CONFLICT, archive instead | Excluded: destructive |
+| `delete` M | IdInput | Ack | Entry links, version, ledger price or event `priceId` use: CONFLICT, archive instead | Excluded: destructive |
 
 `create/update` accept the same TournamentRuleInput, including `levels` and `prices`. MCP exposes only the WithLevels pair because it requires `rule.levels`, so a tool call cannot silently carry forward a structure. Every call writes at most one resulting immutable rule version.
 
@@ -472,7 +473,7 @@ Breakdown groups sort weekday numerically, length by the bucket order above, and
 | `restore` M | IdInput | GameGroup | — | `game_group_restore` |
 | `delete` M | IdInput | Ack | Variants or lineup groups reference it: CONFLICT, archive instead | Excluded: destructive |
 
-Only labeled blind fields may be Required; validate the merged group on create/update (`BAD_REQUEST`). User-created groups default all three flags to false (Optional). Clearing a blind label while any saved stake still has a value in that field is `CONFLICT`. Stake writes follow §2; existing version reuse is exempt, not newly written rows. Ante is unaffected by the Required flags. `fixedAnteType` (null = chosen per stake) can be set on builtin and user groups alike; omitted on update keeps it, null clears it, and a change never rewrites saved stakes (§2).
+Only labeled blind fields may be Required; validate the merged group on create/update (`BAD_REQUEST`). User-created groups default all three flags to false (Optional). Clearing a blind label is `CONFLICT` while a stake with a value in that field belongs to a ring game's or tournament's current version, a version an entry keeps, or a tournament version a ledger price line or event `priceId` still names; history versions nothing else uses do not count, so saving those rules without the value makes the clear succeed. Stake writes follow §2; existing version reuse is exempt, not newly written rows. Ante is unaffected by the Required flags. `fixedAnteType` (null = chosen per stake) can be set on builtin and user groups alike; omitted on update keeps it, null clears it, and a change never rewrites saved stakes (§2).
 
 Builtin defaults: Limit requires Small Bet and Big Bet; Stud requires Small Bet and Big Bet, with Bring-in Optional. Big Bet has only SB and BB, both Required. Stud fixes the ante type to `all`; Limit and Big Bet leave it null.
 
@@ -586,6 +587,8 @@ Accepted links use HTTPS without credentials or nondefault ports and have a Goog
 All **Excluded: screen**. `Preset = {id,userId,screenKey:'sessions'|'statistics',name,payload,isDefault,createdAt,updatedAt}`. Name is trimmed to 1–50 characters; duplicate checks within user/screen use SQLite `NOCASE`, which folds ASCII case only, not Unicode case.
 
 Payload keys: `period?:string` (1–30 characters; client date-range shortcut), `dateFrom?:DateOnly,dateTo?:DateOnly,kind?:cash|tournament,roomId?:Id,assetId?:Id,valuation?:real|virtual,baseAssetId?:Id,normalized?:boolean,entryTagIds?:Id[],tournamentTagIds?:Id[]`. Unknown keys are rejected; tag arrays are unique and capped at 100. Date ranges must be ordered. Statistics requires exactly one stats mode; sessions may omit it. Updating payload replaces it in full and validates it against the preset's immutable screen key. Setting a default clears the previous default within that screen in one batch.
+
+Deleting a tag, room or asset never touches presets, and a preset never blocks those deletes. `list` returns each payload without the ids the user no longer owns: missing tags drop out of their array (an emptied array is omitted), a missing `roomId` or `assetId` is omitted, and `baseAssetId` is omitted unless it is still a currency, so valuation falls back to the user's base asset. A statistics payload left without a mode gets `normalized: true`. The listed payload therefore passes the ownership checks of `stats.*` and `update`; the stored row keeps the old ids until the next `update`. The id fields of stored payloads and how each is protected are registered in `payload-reference-coupling.test.ts`, which fails on an unregistered id field.
 
 | Procedure | Input | Output | Additional errors |
 | --- | --- | --- | --- |

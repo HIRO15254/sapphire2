@@ -1,4 +1,4 @@
-import { entry, playSession } from "@sapphire2/db/schema/entry";
+import { entry, entryCash, playSession } from "@sapphire2/db/schema/entry";
 import { gameGroup } from "@sapphire2/db/schema/game-group";
 import {
 	gameLineup,
@@ -8,6 +8,7 @@ import {
 import { gameMix } from "@sapphire2/db/schema/game-mix";
 import { gameVariant } from "@sapphire2/db/schema/game-variant";
 import { hand } from "@sapphire2/db/schema/hand";
+import { cashRule } from "@sapphire2/db/schema/rule";
 import { count, eq } from "drizzle-orm";
 import { describe, expect } from "vitest";
 import {
@@ -322,6 +323,27 @@ describe("game masters (real D1)", () => {
 			userId: "alice",
 			variantId: partner.id,
 		});
+		await api.db.insert(cashRule).values({
+			createdAt: NOW,
+			id: "rule",
+			lineupId: "lineup",
+			userId: "alice",
+		});
+		await api.db.insert(entry).values({
+			id: "entry",
+			kind: "cash",
+			playedOn: "2026-09-05",
+			source: "live",
+			status: "open",
+			updatedAt: NOW,
+			userId: "alice",
+		});
+		await api.db.insert(entryCash).values({
+			cashRuleId: "rule",
+			entryId: "entry",
+			kind: "cash",
+			userId: "alice",
+		});
 		expect(await referenceFlags(api)).toMatchObject({ [mix.id]: true });
 		await expect(
 			api.alice.gameMix.delete({ id: mix.id })
@@ -341,15 +363,6 @@ describe("game masters (real D1)", () => {
 			api.alice.gameVariant.delete({ id: partner.id })
 		).rejects.toMatchObject(rejection("CONFLICT", "archive it instead"));
 
-		await api.db.insert(entry).values({
-			id: "entry",
-			kind: "cash",
-			playedOn: "2026-09-05",
-			source: "live",
-			status: "open",
-			updatedAt: NOW,
-			userId: "alice",
-		});
 		await api.db.insert(playSession).values({
 			entryId: "entry",
 			id: "play",

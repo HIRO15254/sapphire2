@@ -22,6 +22,7 @@ import { protectedProcedure, router } from "../index";
 import { activeReferenceGuard } from "../lib/active-reference-guard";
 import { validateEntityOwnership } from "../lib/ownership";
 import { casUpdate, guardStatement, runGuardedBatch } from "../lib/write-guard";
+import { collectUnreachableRules } from "../services/rule-collection";
 import { seedDefaultGameData } from "../services/seed-game-data";
 import {
 	type Db,
@@ -206,6 +207,7 @@ export const gameVariantRouter = router({
 		.mutation(async ({ ctx, input }) => {
 			const userId = ctx.session.user.id;
 			await validateEntityOwnership(ctx.db, "gameVariant", input.id, userId);
+			await collectUnreachableRules(ctx.db, userId);
 			const deleted = await ctx.db
 				.delete(gameVariant)
 				.where(
