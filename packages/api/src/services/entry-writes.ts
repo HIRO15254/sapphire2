@@ -776,6 +776,7 @@ const LIVE_DERIVED_FIELDS = [
 	"playedOn",
 	"playSessions",
 	"removedPlaySessionIds",
+	"payments",
 	"evDiff",
 	"placement",
 	"totalEntries",

@@ -657,12 +657,16 @@ describe("entry API on D1", () => {
 		for (const patch of [
 			{ playedOn: "2026-09-04" },
 			{ payments: [real("buy_in", jpy.id, 1)] },
+			{ removedPlaySessionIds: ["live-cash-day"] },
 			{ evDiff: 5 },
 		]) {
 			// biome-ignore lint/performance/noAwaitInLoops: Preserve sequential database operations and assertion order.
 			await expect(
 				api.alice.entry.update({ id: "live-cash", ...patch })
-			).rejects.toMatchObject({ code: "BAD_REQUEST" });
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: expect.stringContaining("come from its events"),
+			});
 		}
 	});
 
