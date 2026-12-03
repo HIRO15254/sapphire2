@@ -570,7 +570,7 @@ Opponent full-hand denominators and VPIP/PFR follow [statistics](statistics.md);
 
 ## 25. `location`
 
-Both are mutations and do not create rooms. `search` uses Google Places quota; `resolveLink` is a screen workflow that can fetch Google Maps short links. Both are excluded from MCP.
+Both are mutations and do not create rooms. Both are `paidProcedure`s and share the per-user rate limit in [ai-extraction.md](ai-extraction.md#paid-api-rate-limit). `search` uses Google Places quota; `resolveLink` is a screen workflow that can fetch Google Maps short links. Both are excluded from MCP.
 
 | Procedure | Input | Output | Additional errors |
 | --- | --- | --- | --- |
@@ -609,7 +609,7 @@ Mark is idempotent per user/version and never duplicates a view on retries.
 
 ## 28. `aiExtract`
 
-Both **Excluded: extraction**: MCP clients can interpret images themselves. Inputs share `sources:{kind:'image',data:nonempty base64 string of at most 10,000,000 characters,mediaType:image/jpeg|image/png|image/gif|image/webp}[]`, length 1–5, whose `data` total at most 25,000,000 characters ([input size limits](ai-extraction.md#input-size-limits)). These procedures return **untrusted extraction suggestions**, not persisted rules/payments; callers choose owned asset/game/tag ids before writing.
+Both **Excluded: extraction**: MCP clients can interpret images themselves. Both are `paidProcedure`s and share the per-user rate limit in [ai-extraction.md](ai-extraction.md#paid-api-rate-limit) (`TOO_MANY_REQUESTS` when over it). Inputs share `sources:{kind:'image',data:nonempty base64 string of at most 10,000,000 characters,mediaType:image/jpeg|image/png|image/gif|image/webp}[]`, length 1–5, whose `data` total at most 25,000,000 characters ([input size limits](ai-extraction.md#input-size-limits)). These procedures return **untrusted extraction suggestions**, not persisted rules/payments; callers choose owned asset/game/tag ids before writing.
 
 | Procedure | Input | Output | Additional errors |
 | --- | --- | --- | --- |
